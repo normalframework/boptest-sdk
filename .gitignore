@@ -1,0 +1,13 @@
+bench.env
+__pycache__/
+*.pyc
+/out/
+/qualification-out/
+.env
+bench.env
+sdk-worktree.bundle
+DURABLE_COPY.txt
+tools/compiler/evidence/
+tools/compiler/ibpsa.tar.gz
+tools/compiler/upstream/
+*.fmu

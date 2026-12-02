@@ -1,0 +1,14 @@
+*
+!requirements.txt
+!app.py
+!boptest_bridge
+!boptest_bridge/**
+!project1-boptest
+project1-boptest/*
+!project1-boptest/testcases
+project1-boptest/testcases/*
+!project1-boptest/testcases/*/
+project1-boptest/testcases/*/*
+!project1-boptest/testcases/*/models/
+project1-boptest/testcases/*/models/*
+!project1-boptest/testcases/*/models/bacnet.ttl

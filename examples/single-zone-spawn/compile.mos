@@ -1,0 +1,10 @@
+loadFile("/opt/msl/Complex.mo");
+loadFile("/opt/msl/ModelicaServices/package.mo");
+loadFile("/opt/msl/Modelica/package.mo");
+loadFile("/opt/buildings/Buildings/package.mo");
+loadFile("/audit/SingleZoneLab.mo");
+loadFile("/audit/WrappedSingleZone.mo");
+setCommandLineOptions("--fmiFlags=s:cvode --fmuRuntimeDepends=modelica");
+cd("/audit/case");
+buildModelFMU(WrappedSingleZone, version="2.0",fmuType="cs",fileNamePrefix="wrapped",platforms={"static"});
+getErrorString();

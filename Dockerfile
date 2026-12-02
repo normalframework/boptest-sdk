@@ -1,15 +1,12 @@
-# Use an official Python runtime as a base image
-FROM python:3.11-slim
+# BACnet bridge. Python 3.11: bacpypes 0.18 needs asyncore, which Python 3.12 removed.
+FROM python:3.11-slim-bookworm
 
-# Set the working directory in the container
 WORKDIR /app
-
-COPY app.py /app
-COPY requirements.txt /app
+COPY requirements.txt /app/
+RUN pip install --no-cache-dir -r requirements.txt
+COPY boptest_bridge /app/boptest_bridge
+COPY app.py /app/
 COPY project1-boptest/testcases /app/testcases
 
-# Install any needed packages specified in requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
-
-# Run app.py when the container launches
+ENV TESTCASES_DIR=/app/testcases
 CMD ["python", "-u", "app.py"]

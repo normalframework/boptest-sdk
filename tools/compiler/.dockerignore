@@ -1,0 +1,6 @@
+*.fmu
+*_log.txt
+*.log
+__pycache__
+evidence
+simple-rc

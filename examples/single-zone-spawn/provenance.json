@@ -1,0 +1,51 @@
+{
+  "case": "single_zone_spawn_g36",
+  "source_status": "Promoted and adapted from the executed SINGLE_ZONE_BOPTEST_LAB seed; generated binaries and run results are not included.",
+  "upstream_boptest": {
+    "release": "v0.9.0",
+    "commit": "9b1610bf7a108826bb3d22c72bffd2d71d7bb0a9",
+    "worker_image_reference": "nf-boptest/worker:0.9.0-9b1610b"
+  },
+  "model_stack": {
+    "openmodelica": "1.27.1",
+    "modelica_standard_library": "4.0.0",
+    "buildings": "9.1.1",
+    "spawn": "0.4.3-7048a72798",
+    "fmi": "2.0 co-simulation",
+    "energyplus_envelope_idf_version": "9.6",
+    "energyplus_native_reference_version": "26.1 (not included)"
+  },
+  "archives": {
+    "buildings-v9.1.1.tar.gz": {
+      "url": "https://codeload.github.com/lbl-srg/modelica-buildings/tar.gz/refs/tags/v9.1.1",
+      "sha256": "8e8047886fc14bde958bc1874fac6c9a9685e41ce12f1572f3a7669439c3c8b5"
+    },
+    "msl4.tar.gz": {
+      "url": "https://codeload.github.com/modelica/ModelicaStandardLibrary/tar.gz/refs/tags/v4.0.0",
+      "sha256": "c5ebed218f20320b95aa5086c1c7de6a28bd1614e7bc14dc084523b5fa6a713c"
+    },
+    "spawn.tar.gz": {
+      "url": "https://spawn.s3.amazonaws.com/builds/Spawn-light-0.4.3-7048a72798-Linux.tar.gz",
+      "sha256": "d1ed7728ac9b0c832a82a9f95be72c3a1801b76adde609f0714cd464cac7ba5f"
+    }
+  },
+  "container_images": {
+    "openmodelica_base": "openmodelica/openmodelica@sha256:ac9a0223e69b8055d444b42f58ccb9680342b56848c68b81385bf83d7c0ba824",
+    "runtime_base": "nf-boptest/worker:0.9.0-9b1610b"
+  },
+  "seed_lineage": {
+    "source_model_sha256": {
+      "SingleZoneLab.mo": "d271cbe6009b0a0d77ae2b6f495145a696c97447531d1406eee39369f863edb0",
+      "WrappedSingleZone.mo": "55e32d54652f4b4bd719f2f10b3835f0c8d0d785aec9fa1839b905746264128d",
+      "models/envelope-9.6.idf": "ac32a2fe6ded6ddf18a8464d3a5dbe3fa6714ebe93ecfa748612d9203f63dc2a",
+      "models/weather.epw": "1ec2938273fe83359552e12c1d276515ad95d3ef7ad027f45b133f2172d659c1",
+      "models/weather.mos": "d1568810b625b9af4003ee3fe31bf43aa5a7c15e3b58cac6b316f7fd90a595e3"
+    },
+    "pre_seam_fmu_sha256": "8fc37a0385e6fcbfce046d5d6540f86bdbfd03fc1490d489aa5cb3fea0033fb5"
+  },
+  "qualification": {
+    "source_rebuild": "not yet run for this promoted package",
+    "psychrometric_warning_status": "unresolved; historical annual run reported saturation-pressure range and wet-bulb nonconvergence warnings",
+    "scope": "Coupled single-zone envelope, G36 zone loops, ideal sensible HVAC; not full RTU, not calibrated, not NF hook qualification"
+  }
+}

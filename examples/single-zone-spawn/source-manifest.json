@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "case": "single_zone_spawn_g36",
+  "source_hashes": {
+    ".gitignore": "51c64bbac0994d2ea36d834e085fabf03d53c630a610babaadb991f312cbf619",
+    "case/config.json": "14399c653b686291753fa60f278e744eeef65a51c6d98222dc7766b5aa5d2d26",
+    "case/days.json": "772a17e0fbbe312c2e4ec9ce4927e99a4a82b03e3cc999cfd4af4b05f312707d",
+    "case/kpis.json": "01aedaff050f185598537f52f2d9052bdee6bcf30b93f88beb69d5b0f8356057",
+    "compile.mos": "888b1b4b9827c5001b7e35dd52a15283884b8a415a76ea0b875a5ac3fab25e47",
+    "Dockerfile.omc": "7a347c09c63016117c9c9c7a3e940939a28a77bbc94126bf5a59bbf6333eefe0",
+    "Dockerfile.runtime": "3839c2d84e1d26b7444bf30046ab2f39655c19854cf6bee4187238e9a27e3e7d",
+    "licenses/BOPTEST-license.md": "488fb89c0b9bb1e85b5ac63030b3cc8a1e31228e707df3e9546214d61a547951",
+    "licenses/Buildings-FMILIB_License.txt": "73abe46b664a7dde41869c968a676763e548be314694558a0101d7c120b28380",
+    "licenses/Buildings-legal.html": "255941216df37d154edc134f788959eba18283b2799dd291824f62dc2f2511c7",
+    "licenses/EnergyPlus-LICENSE.txt": "261aa3c3a98cb059c57ba2db27f1e06d45546b63ed1a1883e9cd3fd31caaa4f0",
+    "models/envelope-9.6.idf": "ac32a2fe6ded6ddf18a8464d3a5dbe3fa6714ebe93ecfa748612d9203f63dc2a",
+    "models/weather.epw": "1ec2938273fe83359552e12c1d276515ad95d3ef7ad027f45b133f2172d659c1",
+    "models/weather.mos": "d1568810b625b9af4003ee3fe31bf43aa5a7c15e3b58cac6b316f7fd90a595e3",
+    "prepare_build.py": "821bdfc576b4647212daf471d8928bb3b98c759d5281c3a889a8770d97308e15",
+    "prepare_case.py": "4f2ae614b25bc69fa5cda9f20f1554f17e8adaf3614ad884213370c267f717a0",
+    "provenance.json": "7c0f0d7ead319ebe61bd2bb369d3e78854d0f9cf0ae47f33aaa955d5966a2a05",
+    "README.md": "20a3f8938ed42bb4d1d1594bfaf810097dec4697febef13c229dd9184d3ea7f8",
+    "SingleZoneLab.mo": "7433914ab8545616e24659c9c9c755c48af260120ba3ad4a604c5b7f8820724c",
+    "verify_command_override.py": "8f45c15d29d13e92a8779dc30f3ac38e5e667c83f204a94b7e3b41c7aca067fa",
+    "WrappedSingleZone.mo": "d4310d33120dd6ebbafff64d0a3869886cbb0007cfa574f72154a02926645190",
+    "write_manifest.py": "bda5257c1380ebafba1d80a91b7b3feb4e2c9a1f6010d69a2fc99ab688a02a21"
+  },
+  "source_hashes_sha256": "9b7df8e62ffe60966f75f6b1b80b6c20ad024805107c7936b32946de4502c356"
+}
