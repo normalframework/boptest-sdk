@@ -4,6 +4,8 @@ No network, no BACnet: the HTTP session is a double and the worker thread runs i
 """
 
 import json
+import threading
+import time
 import unittest
 
 from boptest_bridge.core import (
@@ -171,7 +173,8 @@ class AutoAdvance(unittest.TestCase):
 
 
 class Signals(unittest.TestCase):
-    KNOWN = {"a_u": {}, "a_activate": {}, "b_u": {}, "b_activate": {}, "c_u": {}}
+    KNOWN = {"a_u": {"Minimum": 0, "Maximum": 100}, "a_activate": {},
+             "b_u": {"Minimum": 0, "Maximum": 100}, "b_activate": {}, "c_u": {}}
 
     def test_zero_override_is_sent_and_activated(self):
         sig = build_signals({"a_u": 0.0, "b_u": None}, self.KNOWN)
@@ -184,11 +187,28 @@ class Signals(unittest.TestCase):
         with self.assertRaises(BoptestError):
             build_signals({"c_u": 1.0}, self.KNOWN)
 
+    def test_nonfinite_boolean_and_out_of_range_commands_are_rejected(self):
+        for value in (float("nan"), float("inf"), float("-inf"), True, -0.1, 100.1):
+            with self.subTest(value=value), self.assertRaises(BoptestError):
+                build_signals({"a_u": value}, self.KNOWN)
+
+    def test_input_and_activation_both_must_exist(self):
+        with self.assertRaisesRegex(BoptestError, "no input a_u"):
+            build_signals({"a_u": 1.0}, {"a_activate": {}})
+
     def test_signals_reach_the_advance_body(self):
         s, ctrl = make()
         ctrl.tick(lambda: build_signals({"a_u": 0.0}, self.KNOWN))
         body = [c[2] for c in s.calls if "/advance/" in c[1]][0]
         self.assertEqual(body, {"a_u": 0.0, "a_activate": 1.0})
+
+    def test_out_of_range_command_faults_before_advance_and_stops_once(self):
+        s, ctrl = make()
+        ctrl.tick(lambda: build_signals({"a_u": 100.1}, self.KNOWN))
+        self.assertEqual(ctrl.state, StepController.STATE_FAULT)
+        self.assertFalse([call for call in s.calls if "/advance/" in call[1]])
+        self.assertEqual(len([call for call in s.calls if call[0] == "put" and "/stop/" in call[1]]), 1)
+        self.assertEqual(ctrl.cleanup_state, "stopped")
 
 
 class StartSessionTests(unittest.TestCase):
@@ -298,7 +318,80 @@ class Failures(unittest.TestCase):
         for _ in range(3):
             ctrl.tick(NO_SIGNALS)
         self.assertEqual(self._advances(s), 1)
+        self.assertEqual(len([c for c in s.calls if c[0] == "put" and "/stop/" in c[1]]), 1)
+        self.assertEqual(ctrl.cleanup_state, "stopped")
         self.assertEqual(ctrl.sim_time, 0.0)  # no relabelled packet
+
+    def test_stop_failure_is_recorded_once_and_advance_stays_faulted(self):
+        class Client:
+            def __init__(self):
+                self.advances = 0
+                self.stops = 0
+
+            def advance(self, _signals):
+                self.advances += 1
+                raise TimeoutError("advance result unknown")
+
+            def stop(self):
+                self.stops += 1
+                raise TimeoutError("stop timed out")
+
+        client = Client()
+        ctrl = StepController(client, 60, True, 0, spawn=inline)
+        ctrl.tick(NO_SIGNALS)
+        out = ctrl.tick(NO_SIGNALS)
+        self.assertFalse(out.ok)
+        self.assertEqual(ctrl.state, StepController.STATE_FAULT)
+        self.assertEqual(ctrl.cleanup_state, "failed")
+        self.assertIn("stop timed out", ctrl.cleanup_error)
+        for _ in range(3):
+            ctrl.tick(NO_SIGNALS)
+        self.assertEqual((client.advances, client.stops), (1, 1))
+
+    def test_fault_cleanup_is_async_and_does_not_block_tick(self):
+        advance_done = threading.Event()
+        stop_entered = threading.Event()
+        finish_stop = threading.Event()
+
+        class Client:
+            def __init__(self):
+                self.advances = 0
+                self.stops = 0
+
+            def advance(self, _signals):
+                self.advances += 1
+                advance_done.set()
+                return {"time": 0.0}  # completed response with an invalid cadence
+
+            def stop(self):
+                self.stops += 1
+                stop_entered.set()
+                finish_stop.wait(2.0)
+
+        client = Client()
+
+        def threaded_spawn(fn):
+            threading.Thread(target=fn, daemon=True).start()
+
+        ctrl = StepController(client, 60, True, 0, spawn=threaded_spawn)
+        ctrl.tick(NO_SIGNALS)
+        self.assertTrue(advance_done.wait(1.0))
+        began = time.monotonic()
+        outcome = ctrl.tick(NO_SIGNALS)
+        elapsed = time.monotonic() - began
+        self.assertFalse(outcome.ok)
+        self.assertLess(elapsed, 0.2)
+        self.assertEqual(ctrl.state, StepController.STATE_FAULT)
+        self.assertTrue(stop_entered.wait(1.0))
+        self.assertEqual(ctrl.cleanup_state, "pending")
+        for _ in range(3):
+            ctrl.tick(NO_SIGNALS)
+        self.assertEqual((client.advances, client.stops), (1, 1))
+        finish_stop.set()
+        deadline = time.monotonic() + 1.0
+        while ctrl.cleanup_state == "pending" and time.monotonic() < deadline:
+            time.sleep(0.005)
+        self.assertEqual(ctrl.cleanup_state, "stopped")
 
     def test_http_error_faults(self):
         s = FakeSession()

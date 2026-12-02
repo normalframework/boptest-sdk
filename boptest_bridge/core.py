@@ -239,12 +239,28 @@ def build_signals(overrides: Mapping[str, Optional[float]], known_inputs: Mappin
     signals: Dict[str, float] = {}
     for name, value in overrides.items():
         act = activation_name(name)
+        if name not in known_inputs:
+            raise BoptestError("model declares no input %s" % name)
         if act not in known_inputs:
             raise BoptestError("model declares no %s for %s" % (act, name))
         if value is None:
             signals[act] = 0.0
         else:
-            signals[name] = float(value)
+            if observation_value(value) is None:
+                raise BoptestError("command for %s is not a finite numeric value" % name)
+            numeric = float(value)
+            meta = known_inputs[name]
+            if isinstance(meta, Mapping):
+                for field, predicate in (("Minimum", lambda x: numeric < x), ("Maximum", lambda x: numeric > x)):
+                    bound = meta.get(field)
+                    if bound is None:
+                        continue
+                    if observation_value(bound) is None:
+                        raise BoptestError("model declares invalid %s for %s" % (field, name))
+                    if predicate(float(bound)):
+                        raise BoptestError("command %.9g for %s is outside model %s %.9g" %
+                                           (numeric, name, field, float(bound)))
+            signals[name] = numeric
             signals[act] = 1.0
     return signals
 
@@ -293,6 +309,10 @@ class StepController:
         self._done: Optional[AdvanceOutcome] = None
         self._last_counter: Optional[float] = None
         self._pending_command = False
+        self._cleanup_lock = threading.Lock()
+        self._cleanup_started = False
+        self.cleanup_state = "not_requested"
+        self.cleanup_error: Optional[str] = None
 
     # --- advance requests -------------------------------------------------------------------------------------
     def observe_advance_counter(self, value: Optional[float]) -> None:
@@ -381,13 +401,52 @@ class StepController:
     def _fault(self, message: str) -> None:
         self.state = self.STATE_FAULT
         self.last_error = message
+        self._schedule_cleanup()
+
+    def _schedule_cleanup(self) -> None:
+        with self._cleanup_lock:
+            if self._cleanup_started:
+                return
+            self._cleanup_started = True
+            self.cleanup_state = "pending"
+
+        def cleanup() -> None:
+            try:
+                self.client.stop()
+            except Exception as exc:
+                with self._cleanup_lock:
+                    self.cleanup_state = "failed"
+                    self.cleanup_error = str(exc)
+            else:
+                with self._cleanup_lock:
+                    self.cleanup_state = "stopped"
+                    self.cleanup_error = None
+
+        try:
+            self._spawn(cleanup)
+        except Exception as exc:
+            with self._cleanup_lock:
+                self.cleanup_state = "failed"
+                self.cleanup_error = "could not schedule BOPTEST stop: %s" % exc
 
     def stop(self) -> None:
-        self.state = self.STATE_STOPPED
+        if self.state != self.STATE_FAULT:
+            self.state = self.STATE_STOPPED
+        with self._cleanup_lock:
+            if self._cleanup_started:
+                return
+            self._cleanup_started = True
+            self.cleanup_state = "pending"
         try:
             self.client.stop()
-        except BoptestError as exc:
-            self.last_error = "stop failed: %s" % exc
+        except Exception as exc:
+            self.cleanup_state = "failed"
+            self.cleanup_error = str(exc)
+            if self.state != self.STATE_FAULT:
+                self.last_error = "stop failed: %s" % exc
+        else:
+            self.cleanup_state = "stopped"
+            self.cleanup_error = None
 
     @property
     def in_flight(self) -> bool:

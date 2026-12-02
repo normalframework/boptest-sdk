@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Write the BOPTEST SDK compatibility manifest from the checkout and the locally built images.
+"""Write the BOPTEST SDK compatibility manifest from the checkout and locally available images.
 
 Everything recorded is read from the files and images on this machine; nothing is assumed. Fields that could not be
-read are written as null with a reason in "unavailable".
+read are written as null with a reason in "unavailable". Image presence and upstream platform constraints are kept
+separate from test qualification; this script does not treat a local image or host architecture as test evidence.
 """
 
 import argparse
@@ -69,6 +70,28 @@ def image(ref):
             "size_bytes": d.get("Size")}
 
 
+def platform_report(images):
+    """Separate upstream platform constraints from locally observed images and qualification evidence."""
+    observed = {}
+    for name, record in images.items():
+        if not isinstance(record, dict) or not record.get("os") or not record.get("architecture"):
+            continue
+        platform_id = "%s/%s" % (record["os"], record["architecture"])
+        observed.setdefault(platform_id, []).append(name)
+    return {
+        "upstream_constraints": {
+            "linux/amd64": "required by the pinned upstream worker and x86_64 testcase FMUs",
+            "linux/arm64": "unsupported by the pinned upstream worker and x86_64 testcase FMUs",
+        },
+        "observed_local_images": {key: sorted(value) for key, value in sorted(observed.items())},
+        "qualification": {
+            "status": "not_provided",
+            "receipt": None,
+            "reason": "image presence and host platform do not prove a tested platform; no validated receipt was supplied",
+        },
+    }
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="compatibility-manifest.json")
@@ -101,8 +124,6 @@ def main():
         "testcases": {},
         "host": {"os": platform.system(), "release": platform.release(), "machine": platform.machine(),
                  "cpus": os.cpu_count(), "docker": sh("docker", "version", "--format", "{{.Server.Version}}")},
-        "supported_platforms": {"linux/amd64": "built and tested here",
-                                "linux/arm64": "unsupported: upstream worker image and test-case FMUs are x86_64 only"},
         "unavailable": unavailable,
     }
     for svc in ("web", "worker", "provision"):
@@ -111,6 +132,7 @@ def main():
     for k, v in m["images"].items():
         if v is None:
             unavailable["images.%s" % k] = "image not built on this machine"
+    m["platforms"] = platform_report(m["images"])
     for tc in [t for t in a.testcases.split(",") if t]:
         d = os.path.join(UP, "testcases", tc)
         fmu = os.path.join(d, "models", "wrapped.fmu")

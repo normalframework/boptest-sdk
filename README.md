@@ -35,8 +35,10 @@ require a custom replacement session server. [Responsibilities and limits](docs/
 | Object store | `ghcr.io/natlabrockies/alfalfa/minio:RELEASE.2024-04-18T19-09-19Z`, `.../mc:RELEASE.2022-12-13T00-23-28Z` |
 | Redis | `redis:7.4.2-alpine` |
 
-`compatibility-manifest.json` records the exact SHAs, lock-file hashes, image IDs, FMU hashes and host for a build;
-regenerate it with `make manifest` after `make build`. Public `minio/minio` and `quay.io/minio` images could not be
+`compatibility-manifest.json` records the exact SHAs, lock-file hashes, locally available image IDs/platforms, FMU
+hashes and host. Upstream platform constraints, observed local images, and qualification status are separate fields;
+an available image is not evidence that the platform was tested. Regenerate it with `make manifest` after `make build`.
+Public `minio/minio` and `quay.io/minio` images could not be
 pulled on 2026-12-01 (repository removed or authentication required); the mirror above is what the upstream BOPTEST
 Compose file's MinIO is replaced with. Set `MINIO_IMAGE` / `MC_IMAGE` to use another pinned build.
 
