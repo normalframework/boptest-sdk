@@ -13,8 +13,8 @@ Applies to simulator HTML/CSS/JavaScript examples in this directory. Keep model/
   ```
 
 - Use condensed engineering headings (Rajdhani/Arial Narrow fallback), readable sans-serif labels (IBM Plex Sans/Segoe UI) and monospaced values (IBM Plex Mono/Cascadia Mono). Bundle licensed fonts or use system fallbacks; require no font CDN.
-- Provide a compact sticky toolbar with model, connection, simulation clock, run/pause, one-minute step, release and stop. Use tabs for System, Trends, Controls and Evidence when useful.
-- Desktop layout: equipment schematic on the left and an approximately 380 px control/instrument dock on the right, within a 1320 px content width. Stack panels below 760 px. Use 6–10 px corner radii, restrained borders, compact tables, visible units and amber keyboard focus.
+- Default to a bare thermostat: room temperature, one temperature setpoint, Start, Step 1 minute and Stop. A small status/model-time line is enough. No warning modal, acknowledgment checkbox, tabs, large evidence panels or decorative complexity. Show actual connection failures inline.
+- Keep the thermostat in one compact responsive card with visible units and keyboard focus. For a future larger simulator only, use an equipment schematic beside an approximately 380 px instrument dock, stacking below 760 px. Do not add that layout to the minimal example.
 - Draw equipment, pipes, ducts, sensors, valves and instrument faces with reusable SVG/HTML components. Connect them through project graph IDs and declared ports. Avoid a fixed layout or names belonging to one building. Animation indicates confirmed model state; decorative movement is not simulation evidence.
 
 ## Physics and integration requirements
@@ -25,7 +25,7 @@ Applies to simulator HTML/CSS/JavaScript examples in this directory. Keep model/
 4. Source all engineering values and curves from returned model results or explicitly identified measured/design data. Never reuse JavaScript random numbers, canned traces, relaxation equations or cosmetic interpolation as live plant physics. Label design, assumed, derived, command-echo and model-state values separately.
 5. A one-minute step must request and verify 60 simulated seconds. Display simulation time separately from wall time. Permit one advance in flight; do not blindly retry an uncertain advance. Run/pause changes scheduling, while release/stop have distinct control semantics.
 6. Discover supported inputs, units and bounds. Show requested commands separately from accepted/applied values and physical feedback. Unsupported controls remain disabled. Preserve null/stale/fault status; never replace missing values with plausible numbers or zero.
-7. Plot actual returned samples against model time. Label any display-only interpolation. Show persistent connection errors, diagnostics and qualification warnings; do not hide them to make a demo look healthy.
+7. Display actual returned samples against model time; do not fake a ticking temperature between steps. Keep detailed diagnostics and qualification limits in the README/evidence files. The minimal UI needs only concise connection/error status.
 8. Use HTML/CSS/JavaScript with minimal dependencies. Keep credentials out of browser code and Git. Simulation controls never write to real HVAC; field operation requires a separate authorized integration.
 
 ## Acceptance evidence
