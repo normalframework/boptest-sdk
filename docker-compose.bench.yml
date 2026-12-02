@@ -1,0 +1,165 @@
+# Isolated local BOPTEST bench: pinned BOPTEST submodule, locally built images, no registry, no push.
+#
+#   scripts/make-bench-env.sh            # writes bench.env with random local-only credentials (gitignored)
+#   docker compose -f docker-compose.bench.yml --env-file bench.env up -d --build web worker
+#   docker compose -f docker-compose.bench.yml --env-file bench.env run --rm provision
+#   docker compose -f docker-compose.bench.yml --env-file bench.env --profile bacnet up -d bacnet
+#   docker compose -f docker-compose.bench.yml --env-file bench.env down          # add -v to drop stored results
+#
+# Differences from docker-compose.yml / docker-compose.local.yml, on purpose:
+#   - the BOPTEST REST API is published on 127.0.0.1 only; object storage and redis are not published at all;
+#   - the bucket is private (no anonymous read/download policy);
+#   - no job-queue flush on start; images are pinned by tag/digest and built from the submodule;
+#   - the bacnet bridge joins only the bench network unless BENCH_BACNET_NETWORK is set to an isolated network.
+name: ${BENCH_PROJECT:-nf-boptest-bench}
+
+x-boptest-env: &boptest-env
+  NODE_ENV: production
+  BOPTEST_TIMEOUT: ${BOPTEST_TIMEOUT:-900}
+  BOPTEST_MESSAGE_TIMEOUT: ${BOPTEST_MESSAGE_TIMEOUT:-1200000}
+  BOPTEST_LOGLEVEL: ${BOPTEST_LOGLEVEL:-INFO}
+  BOPTEST_REDIS_HOST: redis
+  BOPTEST_INTERNAL_S3_URL: http://minio:9000
+  BOPTEST_PUBLIC_S3_URL: http://minio:9000
+  BOPTEST_S3_BUCKET: boptest
+  BOPTEST_REGION: us-west-1
+  BOPTEST_SERVER: http://web
+  BOPTEST_DASHBOARD_SERVER: ${BOPTEST_DASHBOARD_SERVER:-}
+  AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?run scripts/make-bench-env.sh}
+  AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?run scripts/make-bench-env.sh}
+  BOPTEST_USE_TEST_USERS: "true"
+  BOPTEST_TEST_USERNAME: bench
+  BOPTEST_TEST_KEY: ${BOPTEST_TEST_KEY:?run scripts/make-bench-env.sh}
+  BOPTEST_TEST_PRIVILEGED_USERNAME: bench-admin
+  BOPTEST_TEST_PRIVILEGED_KEY: ${BOPTEST_TEST_PRIVILEGED_KEY:?run scripts/make-bench-env.sh}
+
+services:
+  web:
+    image: nf-boptest/web:${BOPTEST_IMAGE_TAG:-0.9.0-9b1610b}
+    build:
+      context: ./project1-boptest
+      dockerfile: service/web/Dockerfile
+      args:
+        NODE_ENV: production
+    environment: *boptest-env
+    ports:
+      - "127.0.0.1:${BENCH_WEB_PORT:-18080}:80"
+    networks: [bench]
+    depends_on:
+      redis: {condition: service_healthy}
+      mc: {condition: service_completed_successfully}
+      worker: {condition: service_started}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost/version"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    restart: unless-stopped
+    mem_limit: 1g
+
+  worker:
+    image: nf-boptest/worker:${BOPTEST_IMAGE_TAG:-0.9.0-9b1610b}
+    platform: linux/amd64
+    build:
+      context: ./project1-boptest
+      dockerfile: service/worker/Dockerfile
+    environment: *boptest-env
+    networks: [bench]
+    depends_on:
+      redis: {condition: service_healthy}
+      mc: {condition: service_completed_successfully}
+    restart: unless-stopped
+    cpus: ${BENCH_WORKER_CPUS:-2}
+    mem_limit: ${BENCH_WORKER_MEM:-6g}
+
+  provision:
+    image: nf-boptest/provision:${BOPTEST_IMAGE_TAG:-0.9.0-9b1610b}
+    build:
+      context: ./project1-boptest/service/provision
+    environment:
+      <<: *boptest-env
+      BOPTEST_DASHBOARD_API_KEY: ${BOPTEST_TEST_PRIVILEGED_KEY}
+    volumes:
+      - ./project1-boptest:/usr/src/boptest:ro
+    networks: [bench]
+    depends_on:
+      web: {condition: service_healthy}
+    profiles: [provision]
+    restart: "no"
+
+  minio:
+    # minio/minio and quay.io/minio images are no longer publicly pullable (checked 2026-12-01); this is the public
+    # mirror used by NREL Alfalfa. Override with MINIO_IMAGE if your registry carries another pinned build.
+    image: ${MINIO_IMAGE:-ghcr.io/natlabrockies/alfalfa/minio:RELEASE.2024-04-18T19-09-19Z}
+    entrypoint: ["minio", "server", "/data"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?run scripts/make-bench-env.sh}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?run scripts/make-bench-env.sh}
+    volumes:
+      - minio-data:/data
+    networks: [bench]
+    restart: unless-stopped
+
+  mc:
+    image: ${MC_IMAGE:-ghcr.io/natlabrockies/alfalfa/mc:RELEASE.2022-12-13T00-23-28Z}
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+    entrypoint: >
+      /bin/sh -ec "
+      i=0; until mc alias set bench http://minio:9000 \"$$MINIO_ROOT_USER\" \"$$MINIO_ROOT_PASSWORD\" >/dev/null 2>&1;
+      do i=$$((i+1)); [ $$i -gt 60 ] && echo 'minio not ready' && exit 1; sleep 2; done;
+      mc mb --ignore-existing bench/boptest;
+      mc anonymous set none bench/boptest;
+      mc admin user svcacct info bench \"$$AWS_ACCESS_KEY_ID\" >/dev/null 2>&1 ||
+        mc admin user svcacct add --access-key \"$$AWS_ACCESS_KEY_ID\" --secret-key \"$$AWS_SECRET_ACCESS_KEY\" bench \"$$MINIO_ROOT_USER\" >/dev/null;
+      "
+    networks: [bench]
+    depends_on:
+      minio: {condition: service_started}
+    restart: "no"
+
+  redis:
+    image: redis:7.4.2-alpine
+    networks: [bench]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  bacnet:
+    image: nf-boptest/bacnet:${SDK_IMAGE_TAG:-dev}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      BOPTEST_SERVER: http://web
+      TESTCASE: ${TESTCASE:-bestest_air}
+      STEP_SIZE: ${STEP_SIZE:-60}
+      APP_INTERVAL: ${APP_INTERVAL:-60000}
+      AUTO_ADVANCE: ${AUTO_ADVANCE:-true}
+      START_TIME: ${START_TIME:-0}
+      WARMUP_PERIOD: ${WARMUP_PERIOD:-0}
+      SCENARIO: ${SCENARIO:-}
+      HTTP_READ_TIMEOUT: ${HTTP_READ_TIMEOUT:-30}
+      STEP_LOG: /logs/steps.jsonl
+    volumes:
+      - bridge-logs:/logs
+    networks: [bench]
+    depends_on:
+      web: {condition: service_healthy}
+    profiles: [bacnet]
+    restart: "no"
+
+networks:
+  bench:
+    driver: bridge
+
+volumes:
+  minio-data:
+  bridge-logs:

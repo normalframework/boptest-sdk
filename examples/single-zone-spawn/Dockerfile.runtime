@@ -1,0 +1,7 @@
+FROM nf-boptest/worker:0.9.0-9b1610b AS legacy
+FROM nf-sdk-single-zone/omc:1.27.1
+COPY --from=legacy /miniconda/envs/pyfmi3 /miniconda/envs/pyfmi3
+COPY --from=legacy /boptest /boptest
+ENV PYTHONPATH=/boptest/lib:/boptest/lib/kpis:/boptest/lib/forecast:/boptest/lib/data
+WORKDIR /boptest
+ENTRYPOINT ["/miniconda/envs/pyfmi3/bin/python"]

@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  bridge-unit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Bridge regression tests (no network, no BACnet)
+        run: python -m unittest discover -s tests -t . -v
+      - name: Byte-compile tools
+        run: python -m py_compile app.py tools/qualify.py tools/manifest.py
+
+  compose-config:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bench compose renders with generated local credentials
+        run: |
+          sh scripts/make-bench-env.sh
+          docker compose -f docker-compose.bench.yml --env-file bench.env --profile bacnet --profile provision config -q
+      - name: Submodule pin is a released BOPTEST tag
+        run: |
+          git submodule update --init --depth 1 project1-boptest || git submodule update --init project1-boptest
+          test "$(cat project1-boptest/version.txt)" = "0.9.0"
+          test "$(git -C project1-boptest rev-parse HEAD)" = "9b1610bf7a108826bb3d22c72bffd2d71d7bb0a9"

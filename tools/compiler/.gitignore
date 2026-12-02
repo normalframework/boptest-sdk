@@ -1,0 +1,9 @@
+/ibpsa.tar.gz
+/ibpsa.download
+/*.fmu
+/*_log.txt
+/compile-smoke.json
+/runtime-smoke.json
+/simple-rc/
+/*.log
+__pycache__/

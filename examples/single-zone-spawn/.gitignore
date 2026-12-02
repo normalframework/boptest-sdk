@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.download
+*.tar.gz
+*.fmu
+*.mat
+*.log
+case/Resources/
+case/wrapped/
+case/*.tmp
+case/*.xml
+case/*.json.bak

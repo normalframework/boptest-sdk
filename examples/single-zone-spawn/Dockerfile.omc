@@ -1,0 +1,8 @@
+FROM openmodelica/openmodelica@sha256:ac9a0223e69b8055d444b42f58ccb9680342b56848c68b81385bf83d7c0ba824
+COPY buildings-v9.1.1.tar.gz /tmp/buildings.tar.gz
+COPY msl4.tar.gz /tmp/msl.tar.gz
+COPY spawn.tar.gz /tmp/spawn.tar.gz
+RUN mkdir -p /opt/buildings /opt/msl /opt/spawn && tar -xzf /tmp/buildings.tar.gz -C /opt/buildings --strip-components=1 && tar -xzf /tmp/msl.tar.gz -C /opt/msl --strip-components=1 && tar -xzf /tmp/spawn.tar.gz -C /opt/spawn --strip-components=1
+ENV MODELICAPATH=/opt/buildings:/opt/msl SPAWNPATH=/opt/spawn/bin LD_LIBRARY_PATH=/opt/buildings/Buildings/Resources/Library/linux64:/opt/spawn/lib
+WORKDIR /audit
+ENTRYPOINT ["omc"]

@@ -1,3 +1,12 @@
 .git
 testing
 venv
+.env
+bench.env
+sdk-worktree.bundle
+DURABLE_COPY.txt
+/out/
+/qualification-out/
+tools/compiler/evidence/
+tools/compiler/upstream/
+tools/compiler/ibpsa.tar.gz
