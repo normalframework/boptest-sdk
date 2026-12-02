@@ -10,3 +10,8 @@ case/wrapped/
 case/*.tmp
 case/*.xml
 case/*.json.bak
+case/index.html
+case/wrapped_FMU.libs
+case/wrapped_FMU.makefile
+case/wrapped_external_functions.json
+case/wrapped_info.json
