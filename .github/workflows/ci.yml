@@ -43,7 +43,9 @@ jobs:
       - name: Browser syntax and negative lifecycle tests (fake API)
         run: |
           node --check examples/thermostat/app.js
+          node --check examples/thermostat/algorithms.js
           python -m unittest discover -s examples/thermostat -p test_ui_faults.py -v
+          python -m unittest discover -s examples/thermostat -p 'test_algorithm*.py' -v
 
   compose-config:
     runs-on: ubuntu-24.04

@@ -12,6 +12,9 @@ services:
     volumes:
       - ./index.html:/srv/index.html:ro
       - ./app.js:/srv/app.js:ro
+      - ./algorithms.html:/srv/algorithms.html:ro
+      - ./algorithms.js:/srv/algorithms.js:ro
+      - ./algorithm-assets:/srv/algorithm-assets:ro
       - ./${BOPTEST_CONFIG_FILE:-config.js}:/srv/config.js:ro
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
     cpus: 0.5
