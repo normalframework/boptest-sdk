@@ -17,9 +17,61 @@ const model = {
   starting: false,
   cancelStart: false,
   phase: 'idle',
+  displayUnit: 'C',
+  targetK: null,
+  snapshot: null,
 };
 
 $('modelName').textContent = CASE?.label ?? 'MODEL';
+$('controllerIdentity').textContent = CASE?.controllerIdentity ?? 'configured controller';
+$('vizController').textContent = CASE?.controllerShortLabel ?? 'configured';
+
+function storageGet(key) { try { return localStorage.getItem(key); } catch { return null; } }
+function storageSet(key, value) { try { localStorage.setItem(key, value); } catch { /* Keep this tab usable if storage is blocked. */ } }
+function initPreferences() {
+  const savedTheme = storageGet('openfdd-ui-theme');
+  const preferred = window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  applyTheme(savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : preferred, false);
+  model.displayUnit = storageGet('openfdd-units') === 'si' ? 'C' : 'F';
+  updateUnitButton();
+}
+function applyTheme(theme, save = true) {
+  document.documentElement.dataset.theme = theme;
+  const button = $('themeToggle');
+  button.textContent = theme === 'dark' ? '☾ dark' : '☀ light';
+  button.setAttribute('aria-label', `Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`);
+  button.setAttribute('aria-pressed', String(theme === 'light'));
+  if (save) storageSet('openfdd-ui-theme', theme);
+}
+function updateUnitButton() {
+  $('unitToggle').textContent = model.displayUnit === 'C' ? '°C' : '°F';
+  $('unitToggle').setAttribute('aria-label', `Switch temperature units to °${model.displayUnit === 'C' ? 'F' : 'C'}`);
+  $('unitToggle').setAttribute('aria-pressed', String(model.displayUnit === 'F'));
+  $('setpointNote').textContent = `°${model.displayUnit} · cooling setpoint is +${model.displayUnit === 'C' ? '6°C' : '10.8°F'}`;
+  refreshSetpointDisplay();
+  refreshSnapshotDisplay();
+}
+function kelvinToDisplay(kelvin) { return model.displayUnit === 'C' ? kelvin - 273.15 : (kelvin - 273.15) * 9 / 5 + 32; }
+function displayToKelvin(value) { return model.displayUnit === 'C' ? value + 273.15 : (value - 32) * 5 / 9 + 273.15; }
+function displayPrecision() { return model.displayUnit === 'C' ? 1 : 2; }
+function formatTemperature(kelvin) { return `${kelvinToDisplay(kelvin).toFixed(displayPrecision())}°${model.displayUnit}`; }
+function refreshSnapshotDisplay() {
+  const s = model.snapshot;
+  if (!s) return;
+  $('temperature').textContent = formatTemperature(s.temperature);
+  $('vizRoom').textContent = formatTemperature(s.temperature);
+  $('vizHeatSp').textContent = s.appliedHeatSp === null ? 'unknown' : formatTemperature(s.appliedHeatSp);
+  $('vizCoolSp').textContent = s.appliedCoolSp === null ? 'unknown' : formatTemperature(s.appliedCoolSp);
+}
+function refreshSetpointDisplay() {
+  if (model.targetK === null || !model.inputs) return;
+  const bounds = setpointBounds();
+  $('setpoint').min = kelvinToDisplay(bounds.minimum).toFixed(displayPrecision());
+  $('setpoint').max = kelvinToDisplay(bounds.maximum).toFixed(displayPrecision());
+  $('setpoint').step = model.displayUnit === 'C' ? '0.1' : '0.18';
+  $('setpoint').value = kelvinToDisplay(model.targetK).toFixed(displayPrecision());
+}
+initPreferences();
 
 function validateConfig() {
   const testcase = /^[A-Za-z][A-Za-z0-9_]*$/;
@@ -28,6 +80,11 @@ function validateConfig() {
     throw new Error('Thermostat testcase configuration is invalid.');
   }
   for (const key of ['zoneTemperature', 'heatingSetpoint', 'heatingActivation', 'heatingAppliedSetpoint']) {
+    if (typeof POINTS[key] !== 'string' || !pointName.test(POINTS[key])) {
+      throw new Error(`Thermostat binding ${key} is invalid.`);
+    }
+  }
+  for (const key of ['internalHeatingRequest', 'internalCoolingRequest']) {
     if (typeof POINTS[key] !== 'string' || !pointName.test(POINTS[key])) {
       throw new Error(`Thermostat binding ${key} is invalid.`);
     }
@@ -43,7 +100,7 @@ function validateConfig() {
     ...(POINTS.coolingSetpoint ? [POINTS.coolingSetpointUnit, POINTS.coolingAppliedSetpointUnit] : []),
   ];
   if (temperatureUnits.some((unit) => unit !== 'K')) {
-    throw new Error('All configured thermostat temperature points must use K because the UI displays °C.');
+    throw new Error('All configured thermostat temperature points must use K; display units are converted locally.');
   }
   if (POINTS.coolingSetpoint && (!POINTS.coolingActivation || !Number.isFinite(POINTS.deadbandK) || POINTS.deadbandK <= 0)) {
     throw new Error('Cooling thermostat binding needs an activation point and positive temperature deadband.');
@@ -152,9 +209,12 @@ function setBusy(busy) {
 }
 
 function blankSample() {
+  model.snapshot = null;
   $('temperature').textContent = '—.-°';
   $('modeltime').textContent = 'MODEL TIME · unavailable';
   $('hvac').textContent = 'HVAC · unavailable';
+  for (const id of ['vizRoom','vizHeatSp','vizCoolSp','vizHeatReq','vizCoolReq','vizHeatApplied','vizCoolApplied']) $(id).textContent = 'unknown';
+  $('snapshotLabel').textContent = 'Observation snapshot · unavailable';
 }
 
 function render(sample) {
@@ -165,9 +225,18 @@ function render(sample) {
   if (time === null || temperature === null) throw new Error('BOPTEST response is missing a finite time or configured room temperature.');
   if (POINTS.heatingPower && heat === null) throw new Error('BOPTEST response is missing finite heating feedback.');
   if (POINTS.coolingPower && cool === null) throw new Error('BOPTEST response is missing finite cooling feedback.');
+  const heatRequest = POINTS.internalHeatingRequest ? wireNumber(sample?.[POINTS.internalHeatingRequest]) : null;
+  const coolRequest = POINTS.internalCoolingRequest ? wireNumber(sample?.[POINTS.internalCoolingRequest]) : null;
+  if (POINTS.internalHeatingRequest && heatRequest === null) throw new Error('BOPTEST response is missing finite internal heating request.');
+  if (POINTS.internalCoolingRequest && coolRequest === null) throw new Error('BOPTEST response is missing finite internal cooling request.');
+  const appliedHeatSp = wireNumber(sample?.[POINTS.heatingAppliedSetpoint]);
+  const appliedCoolSp = POINTS.coolingAppliedSetpoint ? wireNumber(sample?.[POINTS.coolingAppliedSetpoint]) : null;
+  const appliedHeat = POINTS.heatingPower ? heat : null;
+  const appliedCool = POINTS.coolingPower ? cool : null;
 
   model.time = time;
-  $('temperature').textContent = `${(temperature - 273.15).toFixed(1)}°`;
+  model.snapshot = { time, temperature, appliedHeatSp, appliedCoolSp, heatRequest, coolRequest, appliedHeat, appliedCool };
+  $('temperature').textContent = formatTemperature(temperature);
   $('modeltime').textContent = `MODEL TIME · ${Math.round(time)} s`;
   const heating = heat !== null && heat > POINTS.heatingActiveAbove;
   const cooling = cool !== null && cool > POINTS.coolingActiveAbove;
@@ -175,6 +244,14 @@ function render(sample) {
     : heating ? 'HVAC · heating'
       : cooling ? 'HVAC · cooling'
         : 'HVAC · idle';
+  $('snapshotLabel').textContent = `Observation snapshot · model ${Math.round(time)} s`;
+  $('vizRoom').textContent = formatTemperature(temperature);
+  $('vizHeatSp').textContent = appliedHeatSp === null ? 'unknown' : formatTemperature(appliedHeatSp);
+  $('vizCoolSp').textContent = appliedCoolSp === null ? 'unknown' : formatTemperature(appliedCoolSp);
+  $('vizHeatReq').textContent = heatRequest === null ? 'unknown' : heatRequest.toFixed(3);
+  $('vizCoolReq').textContent = coolRequest === null ? 'unknown' : coolRequest.toFixed(3);
+  $('vizHeatApplied').textContent = appliedHeat === null ? 'unknown' : appliedHeat.toFixed(3);
+  $('vizCoolApplied').textContent = appliedCool === null ? 'unknown' : appliedCool.toFixed(3);
 }
 
 function setpointBounds() {
@@ -210,6 +287,8 @@ function validateMetadata() {
     [p.coolingAppliedSetpoint, p.coolingAppliedSetpointUnit],
     [p.heatingPower, p.heatingFeedbackExpectedUnit],
     [p.coolingPower, p.coolingFeedbackExpectedUnit],
+    [p.internalHeatingRequest, p.internalHeatingRequestUnit],
+    [p.internalCoolingRequest, p.internalCoolingRequestUnit],
   ].filter(([name]) => name);
   for (const [name, unit] of reads) {
     const metadata = model.measurements?.[name];
@@ -238,10 +317,11 @@ function clearSession() {
   model.starting = false;
   model.cancelStart = false;
   model.phase = 'idle';
-  $('temperature').textContent = '—.-°';
+  model.targetK = null;
+  blankSample();
   $('modeltime').textContent = 'MODEL TIME · —';
   $('hvac').textContent = 'HVAC · —';
-  $('setpoint').value = '21.0';
+  $('setpoint').value = '';
 }
 
 async function stopAllocated(id, release = false) {
@@ -405,15 +485,15 @@ async function start() {
         || model.defaultCool > metadataNumber(model.inputs[POINTS.coolingSetpoint].Maximum))) {
       throw new Error('Initialized applied cooling setpoint is outside the configured input bounds.');
     }
-    $('setpoint').min = ((minimum - 273.15).toFixed(2));
-    $('setpoint').max = ((maximum - 273.15).toFixed(2));
-    $('setpoint').value = (model.defaultHeat - 273.15).toFixed(1);
+    model.targetK = model.defaultHeat;
+    refreshSetpointDisplay();
     render(initial);
     model.phase = 'running';
     model.starting = false;
     setBusy(false);
     setStatus('Model ready.', 'ok');
   } catch (error) {
+    blankSample();
     let cleanupError = null;
     let knownSessionStopFailed = false;
     if (acquired) {
@@ -441,12 +521,11 @@ async function start() {
 
 async function step() {
   if (!model.id || model.busy || model.uncertain || model.phase !== 'running') return;
-  const targetC = commandC();
+  const targetK = model.targetK;
   let limits;
   try { limits = setpointBounds(); } catch (error) { setStatus(error.message, 'error'); return; }
-  const targetK = targetC === null ? null : targetC + 273.15;
-  if (targetK === null || targetK < limits.minimum || targetK > limits.maximum) {
-    setStatus(`Enter a setpoint from ${(limits.minimum - 273.15).toFixed(1)} to ${(limits.maximum - 273.15).toFixed(1)} °C.`, 'error');
+  if (wireNumber(targetK) === null || targetK < limits.minimum || targetK > limits.maximum) {
+    setStatus(`Enter a setpoint from ${kelvinToDisplay(limits.minimum).toFixed(displayPrecision())} to ${kelvinToDisplay(limits.maximum).toFixed(displayPrecision())} °${model.displayUnit}.`, 'error');
     return;
   }
 
@@ -456,6 +535,7 @@ async function step() {
     body[POINTS.coolingSetpoint] = targetK + POINTS.deadbandK;
     body[POINTS.coolingActivation] = 1;
   }
+  model.targetK = targetK;
   model.phase = 'advancing';
   setBusy(true);
   try {
@@ -516,6 +596,7 @@ async function stop() {
   setBusy(true);
   const cleanup = await stopAllocated(id, true);
   if (cleanup.stopError) {
+    blankSample();
     model.phase = 'fault';
     setBusy(false);
     setStatus(`Session stop failed: ${cleanup.stopError}${cleanup.releaseError ? ` · release also failed: ${cleanup.releaseError}` : ''}`, 'error');
@@ -530,6 +611,16 @@ async function stop() {
 $('start').addEventListener('click', start);
 $('step').addEventListener('click', step);
 $('stop').addEventListener('click', stop);
+$('themeToggle').addEventListener('click', () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+$('unitToggle').addEventListener('click', () => {
+  model.displayUnit = model.displayUnit === 'C' ? 'F' : 'C';
+  storageSet('openfdd-units', model.displayUnit === 'F' ? 'imperial' : 'si');
+  updateUnitButton();
+});
+$('setpoint').addEventListener('input', () => {
+  const entered = commandC();
+  model.targetK = entered === null ? null : displayToKelvin(entered);
+});
 
 async function health() {
   try {

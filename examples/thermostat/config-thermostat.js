@@ -2,6 +2,8 @@
 window.BOPTEST_TESTCASE = {
   testcase: "single_zone_spawn_thermostat",
   label: "SINGLE-ZONE THERMOSTAT",
+  controllerIdentity: "ThermostatHysteresis, 1 K total hysteresis band (configured variant)",
+  controllerShortLabel: "Hysteresis",
   points: {
     zoneTemperature: "TZon_y",
     zoneTemperatureUnit: "K",
@@ -21,7 +23,11 @@ window.BOPTEST_TESTCASE = {
     heatingActiveAbove: 0.001,
     coolingPower: "yCooApplied_y",
     coolingFeedbackExpectedUnit: "1",
-    coolingActiveAbove: 0.001
+    coolingActiveAbove: 0.001,
+    internalHeatingRequest: "yHea_y",
+    internalHeatingRequestUnit: "1",
+    internalCoolingRequest: "yCoo_y",
+    internalCoolingRequestUnit: "1"
   },
   echoToleranceK: 0.01,
   queueTimeoutMs: 180000

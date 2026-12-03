@@ -25,6 +25,7 @@ async def main():
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(headless=True)
         page = await browser.new_page(viewport={"width": 1365, "height": 900}, device_scale_factor=1)
+        await page.add_init_script("localStorage.setItem('openfdd-units', 'si'); localStorage.setItem('openfdd-ui-theme', 'dark');")
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.on("console", lambda message: errors.append(message.text) if message.type == "error" else None)
 
@@ -104,8 +105,20 @@ async def main():
                 "status": await page.locator("#status").inner_text(),
             }
             await page.screenshot(path=str(EVIDENCE / "desktop-held.png"), full_page=True)
+            count_before_toggles = len(advances)
+            await page.locator("#modelDetails summary").click()
+            await page.screenshot(path=str(EVIDENCE / "diagram-dark.png"), full_page=True)
+            await page.locator("#unitToggle").click()
+            displayed_f = float((await page.locator("#temperature").inner_text()).removesuffix("°F"))
+            displayed_c = float(held["temperature_display"].removesuffix("°C"))
+            assert abs(displayed_f - (displayed_c * 9 / 5 + 32)) < 0.1
+            await page.locator("#themeToggle").click()
+            await page.screenshot(path=str(EVIDENCE / "diagram-light-fahrenheit.png"), full_page=True)
+            await page.locator("#unitToggle").click()
+            assert len(advances) == count_before_toggles, "Presentation toggles advanced the model"
             await page.set_viewport_size({"width": 390, "height": 844})
             await page.screenshot(path=str(EVIDENCE / "mobile-held.png"), full_page=True)
+            assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "Mobile layout overflow"
 
             await page.get_by_role("button", name="Stop").click()
             await page.get_by_text("Stopped.", exact=False).wait_for(timeout=45000)
@@ -152,7 +165,7 @@ async def main():
     initial_payload = unwrap(owner["initialized"]) if owner["initialized"] is not None else {}
     correlation = None
     if held_sample and summary.get("held_display") and finite(held_sample.get("zone_temperature_K")):
-        display_temp = float(summary["held_display"]["temperature_display"].replace("°", ""))
+        display_temp = float(summary["held_display"]["temperature_display"].removesuffix("°C"))
         display_time = int(summary["held_display"]["model_time_display"].split("·")[-1].strip().split()[0])
         correlation = {
             "display_temperature_c": display_temp,

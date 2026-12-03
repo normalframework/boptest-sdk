@@ -36,7 +36,9 @@ class UIClientFaultTests(unittest.IsolatedAsyncioTestCase):
                        metadata_fault=None, reference_out_of_bounds=False, capture_preview=False,
                        queue_start=False, cancel_start=False, startup_stop_retry=False,
                        release_stop_retry=False, bad_config_unit=False, envelope_status=None,
-                       release_fault=None, thermostat_profile=False):
+                       release_fault=None, thermostat_profile=False,
+                       fahrenheit_command=False, preference_roundtrip=False,
+                       visualization=False):
         calls = []
         advances = []
         stop_requests = {"count": 0}
@@ -44,7 +46,7 @@ class UIClientFaultTests(unittest.IsolatedAsyncioTestCase):
         model_time = {"value": 0}
         async with async_playwright() as playwright:
             browser = await playwright.chromium.launch(headless=True)
-            page = await browser.new_page()
+            page = await browser.new_page(color_scheme="dark")
 
             async def fake_boptest(route):
                 request = route.request
@@ -71,6 +73,8 @@ class UIClientFaultTests(unittest.IsolatedAsyncioTestCase):
                         "oveCoo_activate": 0,
                         "THeaApplied_y": 313.15 if reference_out_of_bounds else 293.15,
                         "TCooApplied_y": 299.15,
+                        "yHea_y": 0.25,
+                        "yCoo_y": 0.05,
                     }}
                 elif path == "/inputs/fake-test-id":
                     data = {"status": envelope_status or 200, "payload": {
@@ -86,6 +90,8 @@ class UIClientFaultTests(unittest.IsolatedAsyncioTestCase):
                         "TCooApplied_y": {"Unit": "K"},
                         "yHeaApplied_y": {"Unit": "kW" if metadata_fault == "heat_unit" else "1"},
                         "yCooApplied_y": {"Unit": "1"},
+                        "yHea_y": {"Unit": "1"},
+                        "yCoo_y": {"Unit": "1"},
                     }}
                 elif path == "/step/fake-test-id" and request.method == "GET":
                     data = {"status": 200, "payload": step_size["value"]}
@@ -104,6 +110,8 @@ class UIClientFaultTests(unittest.IsolatedAsyncioTestCase):
                         "TZon_y": 293.15 if constant_temperature else 293.35,
                         "yHeaApplied_y": 0.5,
                         "yCooApplied_y": 0,
+                        "yHea_y": 0.25,
+                        "yCoo_y": 0.05,
                         "oveHea_u": request.post_data_json.get("oveHea_u", 293.15),
                         "oveHea_activate": request.post_data_json.get("oveHea_activate", 0),
                         "oveCoo_u": request.post_data_json.get("oveCoo_u", 299.15),
@@ -142,6 +150,13 @@ class UIClientFaultTests(unittest.IsolatedAsyncioTestCase):
                 await page.route("**/config.js", config_override)
             await page.route("**/boptest/**", fake_boptest)
             await page.goto(f"http://127.0.0.1:{self.port}/index.html", wait_until="networkidle")
+            if preference_roundtrip:
+                await page.get_by_role("button", name="Switch temperature units to °C").click()
+                await page.get_by_role("button", name="Switch to light theme").click()
+                await page.reload(wait_until="networkidle")
+                self.assertEqual(await page.locator("#unitToggle").inner_text(), "°C")
+                self.assertEqual(await page.locator("#themeToggle").inner_text(), "☀ light")
+                self.assertEqual(await page.locator("html").get_attribute("data-theme"), "light")
             if bad_config_unit:
                 await page.wait_for_function("document.querySelector('#status').classList.contains('error')", timeout=3000)
                 self.assertIn("must use K", await page.locator("#status").inner_text())
@@ -189,11 +204,31 @@ class UIClientFaultTests(unittest.IsolatedAsyncioTestCase):
                 await browser.close()
                 return {"calls": calls, "advances": advances}
             await page.get_by_text("Model ready.", exact=True).wait_for(timeout=5000)
-            self.assertEqual(await page.locator("#setpoint").input_value(), "20.0")
+            self.assertEqual(await page.locator("#setpoint").input_value(), "20.0" if preference_roundtrip else "68.00")
+            self.assertEqual(await page.locator("#setpoint").get_attribute("min"), "10.0" if preference_roundtrip else "50.00")
+            self.assertEqual(await page.locator("#setpoint").get_attribute("max"), "29.0" if preference_roundtrip else "84.20")
+            if visualization:
+                self.assertIn("G36", await page.locator("#controllerIdentity").inner_text())
+                self.assertFalse(await page.locator("#modelDetails").get_attribute("open"))
+                await page.locator("#modelDetails summary").click()
+                self.assertIn("Observation snapshot · model 0 s", await page.locator("#snapshotLabel").inner_text())
+                self.assertEqual(await page.locator("#vizRoom").text_content(), "68.00°F")
+                self.assertEqual(await page.locator("#vizHeatReq").text_content(), "0.250")
+                self.assertEqual(await page.locator("#vizCoolReq").text_content(), "0.050")
+            if preference_roundtrip:
+                await page.get_by_role("button", name="Stop").click()
+                await page.get_by_text("Stopped.", exact=True).wait_for(timeout=2000)
+                self.assertEqual(len(advances), 0)
+                await browser.close()
+                return {"calls": calls, "advances": advances}
             if capture_preview:
                 evidence = ROOT / "evidence"
                 evidence.mkdir(exist_ok=True)
                 await page.screenshot(path=str(evidence / "desktop-preview-only.png"), full_page=True)
+                await page.locator("#modelDetails summary").click()
+                await page.screenshot(path=str(evidence / "diagram-dark-preview-only.png"), full_page=True)
+                await page.get_by_role("button", name="Switch to light theme").click()
+                await page.screenshot(path=str(evidence / "diagram-light-preview-only.png"), full_page=True)
                 await page.set_viewport_size({"width": 390, "height": 844})
                 await page.screenshot(path=str(evidence / "mobile-preview-only.png"), full_page=True)
                 await page.set_viewport_size({"width": 1280, "height": 800})
@@ -208,12 +243,25 @@ class UIClientFaultTests(unittest.IsolatedAsyncioTestCase):
                 await browser.close()
                 return {"calls": calls, "advances": advances}
 
-            await page.locator("#setpoint").fill("24.0")
+            if fahrenheit_command:
+                await page.locator("#setpoint").fill("75.20")
+                for _ in range(10):
+                    await page.get_by_role("button", name="Switch temperature units to °C").click()
+                    await page.get_by_role("button", name="Switch temperature units to °F").click()
+                self.assertEqual(len(advances), 0, "Changing display units must not advance the model.")
+                self.assertEqual(await page.locator("#setpoint").input_value(), "75.20")
+            else:
+                if await page.locator("#unitToggle").inner_text() == "°F":
+                    await page.get_by_role("button", name="Switch temperature units to °C").click()
+                await page.locator("#setpoint").fill("24.0")
             await page.get_by_role("button", name="Step 1 minute").click()
             if fault is None:
                 await page.get_by_text("Stepped 60 simulated seconds.", exact=True).wait_for(timeout=2000)
+                if fahrenheit_command:
+                    self.assertAlmostEqual(advances[0]["oveHea_u"], 297.15, places=8)
+                    self.assertAlmostEqual(advances[0]["oveCoo_u"], 303.15, places=8)
                 if constant_temperature:
-                    self.assertEqual(await page.locator("#temperature").inner_text(), "20.0°")
+                    self.assertEqual(await page.locator("#temperature").inner_text(), "20.0°C")
                     self.assertNotIn("PASS", await page.locator("body").inner_text())
                 await page.get_by_role("button", name="Stop").click()
                 if release_stop_retry:
@@ -293,6 +341,15 @@ class UIClientFaultTests(unittest.IsolatedAsyncioTestCase):
     async def test_optional_thermostat_profile_is_fixed_and_uses_allowlisted_case(self):
         result = await self.run_case(thermostat_profile=True)
         self.assertIn(("POST", "/testcases/single_zone_spawn_thermostat/select-async"), result["calls"])
+
+    async def test_fahrenheit_command_converts_to_kelvin_without_advancing_on_toggle(self):
+        await self.run_case(fahrenheit_command=True)
+
+    async def test_theme_and_temperature_units_persist_without_model_advance(self):
+        await self.run_case(preference_roundtrip=True)
+
+    async def test_collapsed_model_snapshot_uses_returned_values(self):
+        await self.run_case(visualization=True)
 
 
 if __name__ == "__main__":
