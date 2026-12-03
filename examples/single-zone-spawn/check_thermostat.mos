@@ -1,0 +1,50 @@
+if not loadFile("/opt/msl/Modelica/package.mo") then
+  print("ERROR: failed to load Modelica\n");
+  exit(1);
+end if;
+if not loadFile("/audit/ThermostatHysteresis.mo") then
+  print("ERROR: failed to load ThermostatHysteresis.mo\n");
+  exit(1);
+end if;
+if not loadFile("/audit/ThermostatHysteresisCheck.mo") then
+  print("ERROR: failed to load ThermostatHysteresisCheck.mo\n");
+  exit(1);
+end if;
+if system("rm -f /audit/ThermostatHysteresisCheck /audit/ThermostatHysteresisCheck_res.mat /audit/ThermostatHysteresisCheck_run.log") <> 0 or system("test ! -e /audit/ThermostatHysteresisCheck_res.mat") <> 0 then
+  print("ERROR: could not clear stale thermostat harness output\n");
+  exit(1);
+end if;
+cd("/audit");
+buildModel(ThermostatHysteresisCheck, startTime=0, stopTime=70, numberOfIntervals=70, fileNamePrefix="ThermostatHysteresisCheck");
+if system("test -x /audit/ThermostatHysteresisCheck") <> 0 then
+  print("ERROR: thermostat harness build did not produce an executable\n");
+  exit(1);
+end if;
+if system("cd /audit && ./ThermostatHysteresisCheck > /audit/ThermostatHysteresisCheck_run.log 2>&1") <> 0 then
+  print("ERROR: thermostat harness simulation process failed\n");
+  exit(1);
+end if;
+if system("test -s /audit/ThermostatHysteresisCheck_run.log") <> 0 or system("grep -q LOG_ASSERT /audit/ThermostatHysteresisCheck_run.log") == 0 then
+  print("ERROR: thermostat harness reported a failed Modelica assertion\n");
+  exit(1);
+end if;
+if system("grep -q 'The simulation finished successfully.' /audit/ThermostatHysteresisCheck_run.log") <> 0 then
+  print("ERROR: thermostat harness simulation did not report completion\n");
+  exit(1);
+end if;
+if system("test -s /audit/ThermostatHysteresisCheck_res.mat") <> 0 then
+  print("ERROR: thermostat harness simulation did not produce a fresh result file\n");
+  exit(1);
+end if;
+heatOn := val(yHea, 11.0, "/audit/ThermostatHysteresisCheck_res.mat");
+heatHold := val(yHea, 21.0, "/audit/ThermostatHysteresisCheck_res.mat");
+heatOff := val(yHea, 31.0, "/audit/ThermostatHysteresisCheck_res.mat");
+coolOn := val(yCoo, 41.0, "/audit/ThermostatHysteresisCheck_res.mat");
+coolHold := val(yCoo, 51.0, "/audit/ThermostatHysteresisCheck_res.mat");
+coolOff := val(yCoo, 61.0, "/audit/ThermostatHysteresisCheck_res.mat");
+finalTime := val(time, 70.0, "/audit/ThermostatHysteresisCheck_res.mat");
+if not (finalTime >= 69.999 and heatOn > 0.5 and heatHold > 0.5 and heatOff < 0.5 and coolOn > 0.5 and coolHold > 0.5 and coolOff < 0.5) then
+  print("ERROR: thermostat Modelica hysteresis checks failed\n");
+  exit(1);
+end if;
+print("Thermostat hysteresis OMC checks passed\n");

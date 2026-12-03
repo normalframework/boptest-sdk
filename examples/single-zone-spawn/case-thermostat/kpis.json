@@ -1,0 +1,11 @@
+{
+  "AirZoneTemperature[1]": [
+    "TZon_y"
+  ],
+  "GasPower": [
+    "PGas_y"
+  ],
+  "ElectricPower": [
+    "PEle_y"
+  ]
+}

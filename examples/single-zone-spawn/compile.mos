@@ -1,10 +1,65 @@
-loadFile("/opt/msl/Complex.mo");
-loadFile("/opt/msl/ModelicaServices/package.mo");
-loadFile("/opt/msl/Modelica/package.mo");
-loadFile("/opt/buildings/Buildings/package.mo");
-loadFile("/audit/SingleZoneLab.mo");
-loadFile("/audit/WrappedSingleZone.mo");
-setCommandLineOptions("--fmiFlags=s:cvode --fmuRuntimeDepends=modelica");
-cd("/audit/case");
-buildModelFMU(WrappedSingleZone, version="2.0",fmuType="cs",fileNamePrefix="wrapped",platforms={"static"});
-getErrorString();
+if not loadFile("/opt/msl/Complex.mo") then
+  print("ERROR: failed to load Complex.mo\n");
+  exit(1);
+end if;
+if not loadFile("/opt/msl/ModelicaServices/package.mo") then
+  print("ERROR: failed to load ModelicaServices\n");
+  exit(1);
+end if;
+if not loadFile("/opt/msl/Modelica/package.mo") then
+  print("ERROR: failed to load Modelica\n");
+  exit(1);
+end if;
+if not loadFile("/opt/buildings/Buildings/package.mo") then
+  print("ERROR: failed to load Buildings\n");
+  exit(1);
+end if;
+if not loadFile("/audit/ThermostatHysteresis.mo") then
+  print("ERROR: failed to load ThermostatHysteresis.mo\n");
+  exit(1);
+end if;
+if not loadFile("/audit/SingleZoneLab.mo") then
+  print("ERROR: failed to load SingleZoneLab.mo\n");
+  exit(1);
+end if;
+if not loadFile("/audit/WrappedSingleZone.mo") then
+  print("ERROR: failed to load WrappedSingleZone.mo\n");
+  exit(1);
+end if;
+if not loadFile("/audit/WrappedSingleZoneThermostat.mo") then
+  print("ERROR: failed to load WrappedSingleZoneThermostat.mo\n");
+  exit(1);
+end if;
+if not setCommandLineOptions("--fmiFlags=s:cvode --fmuRuntimeDepends=modelica") then
+  print("ERROR: failed to set FMU build options\n");
+  exit(1);
+end if;
+caseDirectory := cd("/audit/case");
+if caseDirectory <> "/audit/case" then
+  print("ERROR: failed to enter /audit/case\n");
+  exit(1);
+end if;
+if system("rm -f /audit/case/wrapped.fmu") <> 0 or system("test ! -e /audit/case/wrapped.fmu") <> 0 then
+  print("ERROR: could not clear stale G36 FMU before build\n");
+  exit(1);
+end if;
+g36Artifact := buildModelFMU(WrappedSingleZone, version="2.0",fmuType="cs",fileNamePrefix="wrapped",platforms={"static"});
+if g36Artifact == "" or system("test -s /audit/case/wrapped.fmu") <> 0 then
+  print("ERROR: G36 FMU build did not produce a fresh case/wrapped.fmu\n");
+  exit(1);
+end if;
+thermostatDirectory := cd("/audit/case-thermostat");
+if thermostatDirectory <> "/audit/case-thermostat" then
+  print("ERROR: failed to enter /audit/case-thermostat\n");
+  exit(1);
+end if;
+if system("rm -f /audit/case-thermostat/wrapped.fmu") <> 0 or system("test ! -e /audit/case-thermostat/wrapped.fmu") <> 0 then
+  print("ERROR: could not clear stale thermostat FMU before build\n");
+  exit(1);
+end if;
+thermostatArtifact := buildModelFMU(WrappedSingleZoneThermostat, version="2.0",fmuType="cs",fileNamePrefix="wrapped",platforms={"static"});
+if thermostatArtifact == "" or system("test -s /audit/case-thermostat/wrapped.fmu") <> 0 then
+  print("ERROR: thermostat FMU build did not produce a fresh case-thermostat/wrapped.fmu\n");
+  exit(1);
+end if;
+print("Both controller variant FMUs built successfully\n");

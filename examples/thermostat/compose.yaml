@@ -1,0 +1,19 @@
+services:
+  ui:
+    image: caddy:2.11.7-alpine@sha256:e70b164da81ef698b3ad19af799ea6086ce6d9e48ed4079eb9fe26f6fbf14ee5
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+    environment:
+      BOPTEST_UPSTREAM: ${BOPTEST_UPSTREAM:-host.docker.internal:18080}
+      BOPTEST_CONFIG_FILE: ${BOPTEST_CONFIG_FILE:-config.js}
+    ports:
+      - "127.0.0.1:18221:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./index.html:/srv/index.html:ro
+      - ./app.js:/srv/app.js:ro
+      - ./${BOPTEST_CONFIG_FILE:-config.js}:/srv/config.js:ro
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    cpus: 0.5
+    mem_limit: 256m
+    restart: "no"
