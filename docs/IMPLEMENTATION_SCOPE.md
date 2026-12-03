@@ -12,7 +12,7 @@ or NF application. NF remains the main graph-driven simulator product. The brows
 | `tools/site_model_preflight.py` | Keep | Inventory site-model inputs/compiler requirements; not a model builder or fidelity certificate. |
 | `examples/single-zone/run.py` | Keep | Bounded upstream BESTEST Air physical-response/release acceptance driver. |
 | `examples/single-zone-spawn/` | Extend | EnergyPlus room envelope with Modelica/Buildings control and ideal sensible HVAC; source-first build. |
-| Standalone thermostat UI | Add | Temperature, setpoint, heat/cool state, Start / Step 1 minute / Stop; upstream REST only. |
+| Standalone thermostat UI | Add | Temperature, setpoint, heat/cool state, Start / Step 1 minute / Run / Stop; upstream REST only. |
 | Existing upstream BOPTEST service | Keep | Sessions, queue/worker allocation, initialization, advance, results/KPIs and stop. |
 | Experimental custom coordinator | Do not ship | Retained research outside the production path; no second session API. |
 | Standalone alfalfa application | Retain pending gates | Required site cases/capabilities and acceptance must be replaced before archival. |
