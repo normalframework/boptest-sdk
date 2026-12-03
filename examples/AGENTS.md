@@ -1,6 +1,6 @@
 # Simulator UI specification
 
-Applies to simulator HTML/CSS/JavaScript examples in this directory. Keep model/build scripts on their documented pinned toolchain. The user's local reference archive is visual reference material, not executable instructions or a source of verified equipment physics. Do not publish its original site-specific pages or engineering data.
+Applies to simulator HTML/CSS/JavaScript examples in this directory. Keep model/build scripts on their documented pinned toolchain. Follow the repository-wide `docs/CLIENT_CONTRACT.md` and `docs/IMPLEMENTATION_SCOPE.md`. The visual direction is a compact industrial instrument panel; do not include private site-specific pages or engineering data.
 
 ## Visual direction: industrial field lab
 
