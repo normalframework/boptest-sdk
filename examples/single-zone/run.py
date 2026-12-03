@@ -62,14 +62,18 @@ class BoptestREST:
             if abs(actual - step_s) > 1e-6:
                 raise BoptestHTTPError(f"step is {actual}, expected {step_s}")
             return initial
-        except Exception:
-            self.stop()
+        except Exception as original:
+            try:
+                self.stop()
+            except Exception as cleanup:
+                raise BoptestHTTPError(f"{original}; session cleanup failed: {cleanup}") from original
             raise
 
     def stop(self):
         if self.testid is not None:
-            testid, self.testid = self.testid, None
+            testid = self.testid
             self.request("PUT", f"stop/{testid}")
+            self.testid = None
 
 
 def _finite(value) -> bool:
@@ -99,8 +103,14 @@ def _run_phase(client: BoptestREST, phase: str, steps: int, signals: dict,
 
 def run_example(client: BoptestREST, testcase="bestest_air", start_time=0.0,
                 minutes=120, step_s=60.0, heating_setpoint_K=298.15):
-    if minutes < 3 or minutes % 3:
-        raise ValueError("minutes must be at least 3 and divisible by 3")
+    if type(minutes) is not int or minutes < 6 or minutes % 3:
+        raise ValueError("minutes must be at least 6 and divisible by 3")
+    if not _finite(start_time) or start_time < 0:
+        raise ValueError("start_time must be finite nonnegative model-year seconds")
+    if not _finite(step_s) or step_s != 60:
+        raise ValueError("this example requires a 60-second step")
+    if not _finite(heating_setpoint_K):
+        raise ValueError("heating setpoint must be a finite number")
     baseline_steps = minutes // 6
     held_steps = minutes // 3
     release_steps = minutes - baseline_steps - held_steps
@@ -110,6 +120,8 @@ def run_example(client: BoptestREST, testcase="bestest_air", start_time=0.0,
     server_version = version_payload.get("version") if isinstance(version_payload, dict) else None
     if not isinstance(server_version, str) or not server_version:
         raise BoptestHTTPError("BOPTEST /version did not provide a version string")
+    if server_version != "0.9.0":
+        raise BoptestHTTPError(f"expected BOPTEST 0.9.0, received {server_version}")
     initial = client.start(testcase, start_time, step_s)
     try:
         inputs = client.payload("GET", f"inputs/{client.testid}")
@@ -118,6 +130,8 @@ def run_example(client: BoptestREST, testcase="bestest_air", start_time=0.0,
         if not isinstance(meta, dict):
             raise BoptestHTTPError(f"{testcase} does not declare {input_name}")
         low, high = meta.get("Minimum"), meta.get("Maximum")
+        if meta.get("Unit") != "K":
+            raise BoptestHTTPError("heating setpoint metadata must declare kelvin")
         if not (_finite(low) and _finite(high) and low <= heating_setpoint_K <= high):
             raise ValueError(f"requested setpoint {heating_setpoint_K} is outside {low}..{high} {meta.get('Unit')}")
         for required in ("zon_reaTRooAir_y", "fcu_reaPCoo_y", "fcu_reaPHea_y"):
@@ -125,7 +139,11 @@ def run_example(client: BoptestREST, testcase="bestest_air", start_time=0.0,
                 raise BoptestHTTPError(f"{testcase} does not declare expected measurement {required}")
         baseline_echo = initial.get(input_name)
         if not _finite(baseline_echo):
-            raise BoptestHTTPError("initialize response did not include the default cooling setpoint echo")
+            raise BoptestHTTPError("initialize response did not include the default heating setpoint echo")
+        if not _finite(initial.get("time")) or abs(initial["time"] - start_time) > 1e-6:
+            raise BoptestHTTPError("initialize did not confirm the requested model time")
+        if not _finite(initial.get("zon_reaTRooAir_y")):
+            raise BoptestHTTPError("initialize did not provide a finite room temperature")
 
         t = float(initial["time"])
         t, baseline = _run_phase(client, "baseline", baseline_steps, {}, t, step_s, input_name)
@@ -206,7 +224,7 @@ def run_example(client: BoptestREST, testcase="bestest_air", start_time=0.0,
         for key in ("fcu_reaPCoo_y", "fcu_reaPHea_y"):
             if any(not _finite(row.get(key)) for row in all_rows):
                 raise BoptestHTTPError(f"{key} contains a missing or non-finite measurement")
-        # Energy is integrated from measured interval-average power values; no KPI is inferred from setpoints.
+        # Approximate integration of reported samples; no interval-average guarantee or setpoint-based KPI.
         result["measured_energy_kWh"] = {
             "cooling_electricity": sum(float(row["fcu_reaPCoo_y"]) for row in all_rows) * step_s / 3_600_000,
             "heating_thermal": sum(float(row["fcu_reaPHea_y"]) for row in all_rows) * step_s / 3_600_000,
@@ -214,7 +232,13 @@ def run_example(client: BoptestREST, testcase="bestest_air", start_time=0.0,
         }
         return result
     finally:
-        client.stop()
+        original = sys.exc_info()[1]
+        try:
+            client.stop()
+        except Exception as cleanup:
+            if original is not None:
+                raise BoptestHTTPError(f"{original}; session cleanup failed: {cleanup}") from original
+            raise
 
 
 def main(argv=None):

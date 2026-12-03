@@ -11,6 +11,11 @@ the step, then advance. Do not discover/reuse another client's session. Multiple
 and sufficient upstream workers; clients must not implement a competing queue. Worker capacity and server-side
 session timeouts govern allocation, not a promise of unlimited concurrency.
 
+The pinned service also provides `select-async` and `GET /status/{testid}`. A browser can use those upstream
+endpoints to obtain ownership immediately, wait for `Running` within its own deadline and cancel a queued
+allocation with the normal stop endpoint. Status responses are JSON strings, not the usual payload envelope.
+Do not build a second queue or rely on the server's synchronous-select wait as the client's timeout policy.
+
 Expose initializing, running, fault and stopped states. Initialization may take minutes and has its own bounded,
 longer timeout. Every request needs a bounded timeout. Browser AbortController bounds the whole request;
 Python requests uses explicit connect/read bounds. Cancellation must stop a known allocated session. If select

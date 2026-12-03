@@ -100,6 +100,35 @@ class SingleZoneExampleTests(unittest.TestCase):
         self.assertFalse(result["physical_response_checks"]["held_heating_power_above_100W"])
         self.assertFalse(result["physical_response_checks"]["held_temperature_rise_at_least_0_5K"])
 
+    def test_invalid_time_and_command_types_fail_before_allocation(self):
+        for arguments in ({"start_time": "now"}, {"start_time": True}, {"start_time": float("nan")},
+                          {"step_s": 30}, {"heating_setpoint_K": False}, {"minutes": 3}):
+            with self.subTest(arguments=arguments):
+                client = FakeBoptest()
+                with self.assertRaises(ValueError):
+                    module.run_example(client, **arguments)
+                self.assertEqual(client.calls, [])
+
+    def test_wrong_runtime_version_is_rejected_before_allocation(self):
+        class WrongVersion(FakeBoptest):
+            def payload(self, method, path, body=None, timeout_s=None):
+                if path == "version":
+                    return {"version": "0.8.0"}
+                return super().payload(method, path, body, timeout_s)
+
+        client = WrongVersion()
+        with self.assertRaisesRegex(module.BoptestHTTPError, "expected BOPTEST"):
+            module.run_example(client)
+        self.assertIsNone(client.testid)
+
+    def test_cleanup_failure_preserves_original_failure(self):
+        class BadCleanup(FakeBoptest):
+            def stop(self):
+                raise RuntimeError("stop failed")
+
+        with self.assertRaisesRegex(module.BoptestHTTPError, "outside.*cleanup failed: stop failed"):
+            module.run_example(BadCleanup(), minutes=12, heating_setpoint_K=400)
+
 
 if __name__ == "__main__":
     unittest.main()
