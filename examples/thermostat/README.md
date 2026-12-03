@@ -9,6 +9,13 @@ The compact header toggles display units and color theme. Temperature inputs and
 
 “View Modelica algorithms” opens a separate static source viewer so the thermostat session can remain open. Its tabs show a source-derived assembly redraw, the pinned upstream Buildings 9.1.1 G36 CDL diagram and source, and the example's actual plain hysteresis equations. The assembly redraw is not a native Modelica export; the CDL diagram is the native upstream library diagram. The viewer is not attached to a live session and does not infer a remote FMU identity. The Buildings license and source/diagram provenance are included with the assets.
 
+Open the native diagram at full size to inspect its blocks and connections. For an editable wire sheet, use
+[OMEdit's Model Widget](https://openmodelica.org/doc/OpenModelicaUsersGuide/latest/omedit.html#model-widget)
+with the pinned Buildings library and model sources. Its diagram/text views and zoom tools belong to the
+Modelica authoring workflow. The browser viewer does not move individual blocks, lock an edited model layout,
+or rewrite equations. Live boundary observations remain on the simulator; unexposed internal CDL states are
+not animated. Any real model edit needs rebuilding and qualification before replacing a BOPTEST testcase.
+
 The testcase is a one-zone coupled Spawn/EnergyPlus example with idealized HVAC. It is not a calibrated building, RTU/heat-pump performance model, field twin, or NF generated-controller qualification. This optional UI talks directly to the upstream BOPTEST API through a fixed same-origin reverse proxy; it does not send NF or site commands and does not add a session API or queue.
 
 The API path targets upstream BOPTEST 0.9.0. The testcase must already be installed in that upstream service using the SDK's source/build workflow. This directory does not build or provision the testcase.
