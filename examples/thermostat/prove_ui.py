@@ -98,6 +98,11 @@ async def main():
                     arg=previous_time,
                     timeout=30000,
                 )
+            manual_deadline = asyncio.get_running_loop().time() + 5
+            while len(advances) < 40:
+                if asyncio.get_running_loop().time() >= manual_deadline:
+                    raise RuntimeError(f"Only {len(advances)} manual advance responses were observed")
+                await page.wait_for_timeout(25)
             held = {
                 "temperature_display": await page.locator("#temperature").inner_text(),
                 "model_time_display": await page.locator("#modeltime").inner_text(),
@@ -106,22 +111,33 @@ async def main():
             }
             await page.screenshot(path=str(EVIDENCE / "desktop-held.png"), full_page=True)
             count_before_toggles = len(advances)
-            await page.locator("#modelDetails summary").click()
-            await page.screenshot(path=str(EVIDENCE / "diagram-dark.png"), full_page=True)
             await page.locator("#unitToggle").click()
             displayed_f = float((await page.locator("#temperature").inner_text()).removesuffix("°F"))
             displayed_c = float(held["temperature_display"].removesuffix("°C"))
             assert abs(displayed_f - (displayed_c * 9 / 5 + 32)) < 0.1
             await page.locator("#themeToggle").click()
-            await page.screenshot(path=str(EVIDENCE / "diagram-light-fahrenheit.png"), full_page=True)
+            await page.screenshot(path=str(EVIDENCE / "light-fahrenheit.png"), full_page=True)
             await page.locator("#unitToggle").click()
             assert len(advances) == count_before_toggles, "Presentation toggles advanced the model"
             await page.set_viewport_size({"width": 390, "height": 844})
             await page.screenshot(path=str(EVIDENCE / "mobile-held.png"), full_page=True)
             assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "Mobile layout overflow"
 
+            auto_run_start = len(advances)
+            await page.get_by_role("button", name="Run").click()
+            deadline = asyncio.get_running_loop().time() + 15
+            while len(advances) < auto_run_start + 3:
+                if asyncio.get_running_loop().time() >= deadline:
+                    raise RuntimeError(f"Run did not return three advances; got {len(advances) - auto_run_start}")
+                await page.wait_for_timeout(50)
             await page.get_by_role("button", name="Stop").click()
             await page.get_by_text("Stopped.", exact=False).wait_for(timeout=45000)
+            await page.wait_for_timeout(1200)
+            summary["auto_run_steps"] = len(advances) - auto_run_start - 1  # Excludes the release advance.
+            summary["auto_run_stopped_without_replay"] = len(advances) == auto_run_start + 4
+            assert summary["auto_run_steps"] == 3, f"Expected three Run advances and one release; got {len(advances) - auto_run_start} total"
+            assert summary["auto_run_stopped_without_replay"], "Run advanced after Stop or release was missing"
+
             await page.wait_for_timeout(150)
             summary["init_display"] = initial
             summary["held_display"] = held
@@ -161,7 +177,7 @@ async def main():
                 "cooling_applied_setpoint_K": row.get("TCooApplied_y"),
             })
 
-    held_sample = samples[-2] if len(samples) >= 2 else None
+    held_sample = samples[39] if len(samples) >= 40 else None
     initial_payload = unwrap(owner["initialized"]) if owner["initialized"] is not None else {}
     correlation = None
     if held_sample and summary.get("held_display") and finite(held_sample.get("zone_temperature_K")):
@@ -180,19 +196,28 @@ async def main():
     release_row = samples[-1] if samples else {}
     expected_heat_k = 25.0 + 273.15
     expected_cool_k = expected_heat_k + 6.0
-    valid_clock = len(samples) == 41 and all(
+    valid_clock = len(samples) == 44 and all(
         finite(row.get("time_s"))
         and abs(row["time_s"] - (index + 1) * 60) < 1e-6
         for index, row in enumerate(samples)
     )
-    held_commands_ok = len(step_rows) == 40 and all(
+    held_commands_ok = len(step_rows) == 43 and all(
         row.get("heat_activation_echo") == 1
         and row.get("cool_activation_echo") == 1
         and finite(row.get("heat_setpoint_echo_K"))
         and abs(row["heat_setpoint_echo_K"] - expected_heat_k) <= 0.01
         and finite(row.get("cool_setpoint_echo_K"))
         and abs(row["cool_setpoint_echo_K"] - expected_cool_k) <= 0.01
-        for row in step_rows
+        for row in step_rows[:40]
+    )
+    auto_run_commands_ok = len(step_rows[40:]) == 3 and all(
+        row.get("heat_activation_echo") == 1
+        and row.get("cool_activation_echo") == 1
+        and finite(row.get("heat_setpoint_echo_K"))
+        and abs(row["heat_setpoint_echo_K"] - expected_heat_k) <= 0.01
+        and finite(row.get("cool_setpoint_echo_K"))
+        and abs(row["cool_setpoint_echo_K"] - expected_cool_k) <= 0.01
+        for row in step_rows[40:]
     )
     release_ok = (
         release_row.get("heat_activation_echo") == 0
@@ -211,7 +236,8 @@ async def main():
         )
 
     result = {
-        "status": "PASS" if valid_clock and held_commands_ok and release_ok and summary.get("out_of_range_rejected_before_advance")
+        "status": "PASS" if valid_clock and held_commands_ok and auto_run_commands_ok and release_ok
+        and summary.get("auto_run_stopped_without_replay") and summary.get("out_of_range_rejected_before_advance")
         and not errors and owner["stopped"] and correlation
         and correlation["temperature_matches"] and correlation["time_matches"] else "FAIL",
         "scope": "upstream BOPTEST 0.9.0 single_zone_spawn_g36 UI lifecycle smoke; coupled idealized one-zone testcase only, not site or NF qualification",
@@ -222,17 +248,18 @@ async def main():
         "api_session_stopped": owner["stopped"],
         "display_vs_api_correlation": correlation,
         "all_40_command_echoes_verified": held_commands_ok,
+        "three_auto_run_command_echoes_verified": auto_run_commands_ok,
         "release_restored_initial_applied_setpoints": release_ok,
         "60_second_clock_sequence_verified": valid_clock,
-        "held_temperature_rise_K": (samples[-2]["zone_temperature_K"] - samples[0]["zone_temperature_K"])
-        if len(samples) >= 2 and finite(samples[-2].get("zone_temperature_K"))
+        "held_temperature_rise_K": (samples[39]["zone_temperature_K"] - samples[0]["zone_temperature_K"])
+        if len(samples) >= 40 and finite(samples[39].get("zone_temperature_K"))
         and finite(samples[0].get("zone_temperature_K")) else None,
         "held_peak_heating_applied_normalized": max(
             (sample["heating_applied_normalized"] for sample in samples[:-1]
              if finite(sample.get("heating_applied_normalized"))), default=None,
         ),
-        "advance_samples_first_mid_held_release": [samples[0], samples[19], samples[-2], samples[-1]]
-        if len(samples) >= 21 else samples,
+        "advance_samples_first_mid_held_auto_run_release": [samples[0], samples[19], samples[39], samples[42], samples[-1]]
+        if len(samples) >= 44 else samples,
         "api_call_sequence": calls,
         "browser_errors": errors,
     }

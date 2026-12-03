@@ -1,48 +1,52 @@
-# Optional single-zone thermostat UI
+# Optional single-zone thermostat
 
-For a new checkout, first follow the [model build and two-case provisioning steps](../single-zone-spawn/worker/README.md).
-That walkthrough uses port 18081; set `BOPTEST_UPSTREAM=host.docker.internal:18081` for that separate bench.
+This dependency-light browser client connects directly to an already-provisioned upstream BOPTEST 0.9.0 testcase. It does not provide a second simulator, session service, or NF/site command path. For a new checkout, follow the [model build and two-case provisioning guide](../single-zone-spawn/worker/README.md). That guide uses port 18081; the SDK bench default is port 18080.
 
-This is a small browser client for an already-provisioned upstream BOPTEST single-zone Spawn testcase. It shows the model room temperature and heating/cooling state, with one heat setpoint and Start, Step 1 minute, and Stop. All readings come from the BOPTEST model; the browser contains no plant simulation. The default fixed binding profile in `config.js` targets `single_zone_spawn_g36`; optional `config-thermostat.js` targets `single_zone_spawn_thermostat`. Both map `TZon_y` (K), `oveHea_u` / `oveCoo_u` (K, with a 6 K cooling deadband), applied normalized requests `yHeaApplied_y` / `yCooApplied_y` (unit 1, active above 0.001), and internal requests `yHea_y` / `yCoo_y` (unit 1). Start checks configured input and measurement units against testcase metadata before issuing thermostat commands. Choose the profile at startup with `BOPTEST_CONFIG_FILE`; the page has no testcase selector and does not fall back to another testcase.
+The fixed default profile in `config.js` selects `single_zone_spawn_g36`; `config-thermostat.js` selects `single_zone_spawn_thermostat`. Select the profile before starting Compose with `BOPTEST_CONFIG_FILE`. The page has no testcase selector and does not fall back to another testcase. Both cases are one-zone coupled Spawn/EnergyPlus examples with idealized HVAC. They are not calibrated buildings, RTU/heat-pump performance models, field twins, or NF generated-controller qualifications.
 
-The compact header toggles display units and color theme. Temperature inputs and observations display in °F by default, matching the OpenFDD imperial preference; choose °C for SI display. The selected units and theme are stored in browser local storage when available. Temperature calculations and commands remain in kelvin internally and on the API. The collapsed “Model wiring” disclosure shows configured controller identity and the latest returned observation snapshot. It is a compact source-wiring view, not a controller trace; normalized external command ownership is not shown, and this UI does not claim G36 conformance.
+## Thermostat controls
 
-“View Modelica algorithms” opens a separate static source viewer so the thermostat session can remain open. Its tabs show a source-derived assembly redraw, the pinned upstream Buildings 9.1.1 G36 CDL diagram and source, and the example's actual plain hysteresis equations. The assembly redraw is not a native Modelica export; the CDL diagram is the native upstream library diagram. The viewer is not attached to a live session and does not infer a remote FMU identity. The Buildings license and source/diagram provenance are included with the assets.
+Start allocates a new upstream session, checks the configured ports and units against testcase metadata, initializes it and sets a 60-second step. Step 1 minute sends one bounded setpoint command and verifies the returned model time and command echoes. Run repeats those one-minute steps serially with a one-second wall-time gap until Stop or a fault. The 60 dots wrap each simulated hour: teal marks the most recently confirmed minute; amber marks a pending request. They show progress, not a finite run horizon or controller trace.
 
-Open the native diagram at full size to inspect its blocks and connections. For an editable wire sheet, use
-[OMEdit's Model Widget](https://openmodelica.org/doc/OpenModelicaUsersGuide/latest/omedit.html#model-widget)
-with the pinned Buildings library and model sources. Its diagram/text views and zoom tools belong to the
-Modelica authoring workflow. The browser viewer does not move individual blocks, lock an edited model layout,
-or rewrite equations. Live boundary observations remain on the simulator; unexposed internal CDL states are
-not animated. Any real model edit needs rebuilding and qualification before replacing a BOPTEST testcase.
+The heat setpoint also sets the cooling reference 6 K higher. The temperature display defaults to °F (matching the OpenFDD imperial preference); the unit toggle can select °C. The theme and unit choices persist in browser local storage when available. Commands and calculations stay in kelvin and are validated against upstream metadata bounds; a display-unit change does not advance the model.
 
-The testcase is a one-zone coupled Spawn/EnergyPlus example with idealized HVAC. It is not a calibrated building, RTU/heat-pump performance model, field twin, or NF generated-controller qualification. This optional UI talks directly to the upstream BOPTEST API through a fixed same-origin reverse proxy; it does not send NF or site commands and does not add a session API or queue.
+Stop cancels Run scheduling immediately. If an advance is in flight, cleanup waits for its response. When session state is certain and an override is active, Stop attempts one verified release step, then sends upstream `PUT /stop/{testid}`. If an advance outcome is uncertain, it skips another advance and still attempts the session stop. Known stop failures retain the session ID so Stop can be retried. If selection may have allocated a session but no test ID was received, the UI blocks blind retry; upstream expiry or administrative inspection is needed.
 
-The API path targets upstream BOPTEST 0.9.0. The testcase must already be installed in that upstream service using the SDK's source/build workflow. This directory does not build or provision the testcase.
+## Model source views
 
-## Offline browser fault tests
+“View Modelica algorithms” opens a separate tab, preserving the active thermostat page. The viewer has three tabs:
 
-The tests run against a local fake API, use an OS-assigned loopback port, and never call a BOPTEST service. Install the pinned test-only Playwright dependency and browser, then run:
+- **Modelica code:** `SingleZoneLab.mo` and `WrappedSingleZone.mo`.
+- **G36 CDL:** the static native Buildings 9.1.1 `ThermalZones.ControlLoops` diagram and its source. Open the image to view it full size.
+- **Plain thermostat:** the actual `ThermostatHysteresis.mo` source.
 
-```powershell
-py -m pip install -r requirements-test.txt
-py -m playwright install chromium
-py -m unittest -v test_ui_faults.py
-```
+These are source views, not live controller traces. The CDL diagram is a static upstream library image; the viewer does not expose internal timers, latches or PI states, identify the remote FMU, or claim G36 conformance. Provenance hashes and the Buildings license are under the collapsed About section.
 
-This suite was run locally with Playwright 1.58.0 and Chromium 145.0.7632.6. It covers metadata-unit mismatches, invalid/out-of-bounds targets, missing or non-finite model samples, ambiguous advance failure, exact 60-second clock checks, queued Start cancellation, release/stop behavior, Fahrenheit-to-kelvin commands, unit/theme persistence, and the collapsed model snapshot. Preview screenshots use fake API values only and are not model evidence; generated screenshots and receipts are ignored by Git.
+## Run locally
 
-When the testcase is provisioned in an upstream service, `py prove_ui.py` runs a separate live UI/API smoke through the local Caddy proxy. It allocates one new session, advances 40 one-minute intervals, verifies the UI against the returned sample, releases and stops the session, and writes a redacted receipt/screenshots under `evidence/`. It is a manual local qualification utility, not a CI test; it requires an available BOPTEST worker.
+The example uses a fixed same-origin Caddy proxy. Its default upstream is `host.docker.internal:18080`; set the environment variable to the host and port of the provisioned BOPTEST service when needed:
 
 ```powershell
 $env:BOPTEST_UPSTREAM = 'host.docker.internal:18080'
-# Optional: select the separately provisioned plain-controller testcase.
+# Optional: choose the plain-controller case before startup.
 # $env:BOPTEST_CONFIG_FILE = 'config-thermostat.js'
 docker compose up -d --wait
 # Open http://127.0.0.1:18221
 docker compose down
 ```
 
-The browser uses upstream `POST /testcases/{configured testcase}/select-async` to obtain its test ID, polls `GET /status/{testid}` while the upstream status is `Queued`, then initializes. The fixed Caddy proxy permits only the two configured single-zone testcase selection paths. The client does not discover or reuse another session. Each step requests and verifies 60 simulated seconds. Stop attempts to release both thermostat overrides with one final verified step, then sends upstream `PUT /stop/{testid}` even if release could not be verified. A timeout, malformed response, or unexpected time delta after advance is treated as uncertain and is never retried; Stop still attempts to end the owned session. If asynchronous selection times out before BOPTEST returns a test ID, allocation is unknown and Start is locked against blind retry; upstream expiry or administration is the fallback.
+The client uses upstream async selection, polls the known session status, then initializes. Caddy allows only the two fixed testcase selection routes and the metadata/session lifecycle routes used by the client. It does not expose arbitrary upstream API paths. Credentials are not embedded in the static client; authenticated deployments need an appropriately protected same-origin deployment.
 
-Press Stop to release and end the session. Page teardown is not relied on for cleanup; BOPTEST stops sessions when explicitly requested or when its configured worker timeout expires. Pressing Stop during Start requests cancellation and cleans up the known session after selection or initialization returns. If the browser loses the select response before receiving an ID, it reports unknown allocation. No credentials are embedded in the static client. The current local test environment allows the example's anonymous request; authenticated deployments need an appropriately protected same-origin deployment path. Caddy proxies only the fixed testcase selection path, metadata, and session lifecycle paths used by this client.
+## Offline tests and live smoke
+
+The offline browser tests use a local fake API and do not contact BOPTEST. Install the pinned test-only Playwright dependency and Chromium, then run:
+
+```powershell
+py -m pip install -r requirements-test.txt
+py -m playwright install chromium
+py -m unittest -v test_ui_faults.py test_algorithm_assets.py test_algorithm_views.py
+```
+
+The browser suite covers startup/cleanup, command bounds, finite model samples, uncertain advances, release/stop, display/theme preferences and source-view behavior. Asset tests verify that packaged source files match the model sources and the recorded upstream diagram hashes. Preview screenshots use fake API data only; they are not model evidence. Local verification used Playwright 1.58.0 and Chromium 145.0.7632.6.
+
+When a provisioned BOPTEST worker is available, `py prove_ui.py` runs a separate live UI/API smoke through the local Caddy proxy. It allocates one new session, checks the displayed temperature against the API after 40 manual one-minute steps, runs three automatic steps, and verifies release and stop. It writes a redacted receipt and screenshots under `evidence/`. This is a manual smoke, not a CI test or full seasonal qualification; it requires an available worker. Do not reuse another client's session.

@@ -19,12 +19,45 @@ const model = {
   phase: 'idle',
   displayUnit: 'C',
   targetK: null,
-  snapshot: null,
+  temperature: null,
+  autoRunning: false,
+  runTimer: null,
+  stopRequested: false,
 };
 
 $('modelName').textContent = CASE?.label ?? 'MODEL';
-$('controllerIdentity').textContent = CASE?.controllerIdentity ?? 'configured controller';
-$('vizController').textContent = CASE?.controllerShortLabel ?? 'configured';
+const dots = Array.from({ length: 60 }, (_, index) => {
+  const dot = document.createElement('span');
+  dot.className = 'step-dot';
+  dot.title = `Minute ${index + 1} of the simulation hour`;
+  $('stepDots').append(dot);
+  return dot;
+});
+function showSteps(pending = false) {
+  const minutes = model.time === null ? 0 : Math.floor(model.time / 60);
+  dots.forEach((dot, index) => {
+    dot.classList.toggle('active', minutes > 0 && index === (minutes - 1) % 60);
+    dot.classList.toggle('pending', pending && index === minutes % 60);
+  });
+  $('stepProgress').textContent = `${minutes} completed minute steps${pending ? ' · next step requested' : ''}`;
+}
+function cancelRun() {
+  model.autoRunning = false;
+  clearTimeout(model.runTimer);
+  model.runTimer = null;
+}
+async function run() {
+  if (model.autoRunning || model.busy || !model.id || model.uncertain) return;
+  model.autoRunning = true;
+  async function next() {
+    if (!model.autoRunning) return;
+    const ok = await step();
+    if (!ok) cancelRun();
+    if (model.autoRunning) model.runTimer = setTimeout(next, 1000);
+    setBusy(model.busy);
+  }
+  await next();
+}
 
 function storageGet(key) { try { return localStorage.getItem(key); } catch { return null; } }
 function storageSet(key, value) { try { localStorage.setItem(key, value); } catch { /* Keep this tab usable if storage is blocked. */ } }
@@ -56,12 +89,7 @@ function displayToKelvin(value) { return model.displayUnit === 'C' ? value + 273
 function displayPrecision() { return model.displayUnit === 'C' ? 1 : 2; }
 function formatTemperature(kelvin) { return `${kelvinToDisplay(kelvin).toFixed(displayPrecision())}°${model.displayUnit}`; }
 function refreshSnapshotDisplay() {
-  const s = model.snapshot;
-  if (!s) return;
-  $('temperature').textContent = formatTemperature(s.temperature);
-  $('vizRoom').textContent = formatTemperature(s.temperature);
-  $('vizHeatSp').textContent = s.appliedHeatSp === null ? 'unknown' : formatTemperature(s.appliedHeatSp);
-  $('vizCoolSp').textContent = s.appliedCoolSp === null ? 'unknown' : formatTemperature(s.appliedCoolSp);
+  if (model.temperature !== null) $('temperature').textContent = formatTemperature(model.temperature);
 }
 function refreshSetpointDisplay() {
   if (model.targetK === null || !model.inputs) return;
@@ -204,17 +232,18 @@ function setBusy(busy) {
   model.busy = busy;
   $('start').disabled = busy || Boolean(model.id) || model.uncertain;
   $('step').disabled = busy || !model.id || model.uncertain || model.phase !== 'running';
-  $('stop').disabled = (busy && !model.starting) || (!model.id && !model.starting);
+  $('stop').disabled = (busy && !model.starting && model.phase !== 'advancing') || (!model.id && !model.starting);
+  $('run').disabled = busy || model.autoRunning || !model.id || model.uncertain || model.phase !== 'running';
+  $('step').disabled ||= model.autoRunning;
   $('setpoint').disabled = busy || !model.id || model.uncertain || model.phase !== 'running';
 }
 
 function blankSample() {
-  model.snapshot = null;
+  model.temperature = null;
   $('temperature').textContent = '—.-°';
   $('modeltime').textContent = 'MODEL TIME · unavailable';
   $('hvac').textContent = 'HVAC · unavailable';
-  for (const id of ['vizRoom','vizHeatSp','vizCoolSp','vizHeatReq','vizCoolReq','vizHeatApplied','vizCoolApplied']) $(id).textContent = 'unknown';
-  $('snapshotLabel').textContent = 'Observation snapshot · unavailable';
+  showSteps();
 }
 
 function render(sample) {
@@ -229,13 +258,8 @@ function render(sample) {
   const coolRequest = POINTS.internalCoolingRequest ? wireNumber(sample?.[POINTS.internalCoolingRequest]) : null;
   if (POINTS.internalHeatingRequest && heatRequest === null) throw new Error('BOPTEST response is missing finite internal heating request.');
   if (POINTS.internalCoolingRequest && coolRequest === null) throw new Error('BOPTEST response is missing finite internal cooling request.');
-  const appliedHeatSp = wireNumber(sample?.[POINTS.heatingAppliedSetpoint]);
-  const appliedCoolSp = POINTS.coolingAppliedSetpoint ? wireNumber(sample?.[POINTS.coolingAppliedSetpoint]) : null;
-  const appliedHeat = POINTS.heatingPower ? heat : null;
-  const appliedCool = POINTS.coolingPower ? cool : null;
-
   model.time = time;
-  model.snapshot = { time, temperature, appliedHeatSp, appliedCoolSp, heatRequest, coolRequest, appliedHeat, appliedCool };
+  model.temperature = temperature;
   $('temperature').textContent = formatTemperature(temperature);
   $('modeltime').textContent = `MODEL TIME · ${Math.round(time)} s`;
   const heating = heat !== null && heat > POINTS.heatingActiveAbove;
@@ -244,14 +268,7 @@ function render(sample) {
     : heating ? 'HVAC · heating'
       : cooling ? 'HVAC · cooling'
         : 'HVAC · idle';
-  $('snapshotLabel').textContent = `Observation snapshot · model ${Math.round(time)} s`;
-  $('vizRoom').textContent = formatTemperature(temperature);
-  $('vizHeatSp').textContent = appliedHeatSp === null ? 'unknown' : formatTemperature(appliedHeatSp);
-  $('vizCoolSp').textContent = appliedCoolSp === null ? 'unknown' : formatTemperature(appliedCoolSp);
-  $('vizHeatReq').textContent = heatRequest === null ? 'unknown' : heatRequest.toFixed(3);
-  $('vizCoolReq').textContent = coolRequest === null ? 'unknown' : coolRequest.toFixed(3);
-  $('vizHeatApplied').textContent = appliedHeat === null ? 'unknown' : appliedHeat.toFixed(3);
-  $('vizCoolApplied').textContent = appliedCool === null ? 'unknown' : appliedCool.toFixed(3);
+  showSteps();
 }
 
 function setpointBounds() {
@@ -305,6 +322,8 @@ function validateMetadata() {
 }
 
 function clearSession() {
+  cancelRun();
+  model.stopRequested = false;
   model.id = null;
   model.inputs = null;
   model.measurements = null;
@@ -520,7 +539,7 @@ async function start() {
 }
 
 async function step() {
-  if (!model.id || model.busy || model.uncertain || model.phase !== 'running') return;
+  if (!model.id || model.busy || model.uncertain || model.phase !== 'running') return false;
   const targetK = model.targetK;
   let limits;
   try { limits = setpointBounds(); } catch (error) { setStatus(error.message, 'error'); return; }
@@ -529,6 +548,7 @@ async function step() {
     return;
   }
 
+  let succeeded = false;
   const before = model.time;
   const body = { [POINTS.heatingSetpoint]: targetK, [POINTS.heatingActivation]: 1 };
   if (POINTS.coolingSetpoint) {
@@ -538,6 +558,7 @@ async function step() {
   model.targetK = targetK;
   model.phase = 'advancing';
   setBusy(true);
+  showSteps(true);
   try {
     let sample;
     try {
@@ -571,16 +592,27 @@ async function step() {
       throw error;
     }
     model.overrideActive = true;
+    succeeded = true;
     setStatus('Stepped 60 simulated seconds.', 'ok');
   } catch (error) {
     setStatus(error.message, 'error');
   } finally {
     model.phase = model.uncertain ? 'fault' : 'running';
     setBusy(false);
+    showSteps();
+    if (model.stopRequested) { await stop(); succeeded = false; }
   }
+  return succeeded;
 }
 
 async function stop() {
+  cancelRun();
+  if (model.busy && model.phase === 'advancing') {
+    model.stopRequested = true;
+    setStatus('Stopping after the current step returns…');
+    return;
+  }
+  model.stopRequested = false;
   if (model.starting) {
     model.cancelStart = true;
     if (model.id && model.phase === 'waiting') {
@@ -610,6 +642,7 @@ async function stop() {
 
 $('start').addEventListener('click', start);
 $('step').addEventListener('click', step);
+$('run').addEventListener('click', run);
 $('stop').addEventListener('click', stop);
 $('themeToggle').addEventListener('click', () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
 $('unitToggle').addEventListener('click', () => {

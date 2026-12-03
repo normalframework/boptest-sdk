@@ -11,6 +11,7 @@ This is bounded example qualification, not NF station transport, generated-JavaS
 | Native shutdown and archived reports, both cases | EnergyPlus completed successfully with zero warnings/severe errors in these short runs. The executed FMU in each archive matched its staged hash; final reports were stored before directory removal. |
 | Browser UI, G36 case | 40 manually initiated minute steps, 4.014 K temperature rise and all command echoes checked. Displayed 24.0°C at 2400 s matched the API. Release/stop passed with no browser errors. |
 | Independent parent UI run from packaged SDK source | Repeated the 40-step run with the same display/API agreement and successful stop. |
+| Continuous Run and Stop, G36 browser | After 40 manual steps, Run completed three more verified minutes. Stop restored the initialized setpoints on the 44th advance and ended the session. No further advance was observed during the 1.2-second post-stop check. |
 
 Evaluated artifact hashes:
 

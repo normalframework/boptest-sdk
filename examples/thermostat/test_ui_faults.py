@@ -33,17 +33,21 @@ class UIClientFaultTests(unittest.IsolatedAsyncioTestCase):
         cls.thread.join(timeout=2)
 
     async def run_case(self, fault=None, constant_temperature=False, invalid_command=False,
-                       metadata_fault=None, reference_out_of_bounds=False, capture_preview=False,
+                       metadata_fault=None, reference_out_of_bounds=False,
                        queue_start=False, cancel_start=False, startup_stop_retry=False,
                        release_stop_retry=False, bad_config_unit=False, envelope_status=None,
                        release_fault=None, thermostat_profile=False,
                        fahrenheit_command=False, preference_roundtrip=False,
-                       visualization=False):
+                       minimal_view=False, auto_run=False, inflight_stop=False,
+                       initial_time=0):
         calls = []
         advances = []
         stop_requests = {"count": 0}
         step_size = {"value": 3600}
-        model_time = {"value": 0}
+        model_time = {"value": initial_time}
+        advance_entered = asyncio.Event()
+        release_blocked_advance = asyncio.Event()
+        inflight = {"count": 0, "maximum": 0, "blocked": False}
         async with async_playwright() as playwright:
             browser = await playwright.chromium.launch(headless=True)
             page = await browser.new_page(color_scheme="dark")
@@ -61,7 +65,7 @@ class UIClientFaultTests(unittest.IsolatedAsyncioTestCase):
                     data = "Queued" if queue_start else "Running"
                 elif path == "/initialize/fake-test-id":
                     data = {"status": 200, "payload": {
-                        "time": 0,
+                        "time": initial_time,
                         "TZon_y": 293.15,
                         "yHeaApplied_y": 0,
                         "yCooApplied_y": 0,
@@ -103,8 +107,14 @@ class UIClientFaultTests(unittest.IsolatedAsyncioTestCase):
                         await route.abort("timedout")
                         return
                     advances.append(request.post_data_json)
-                    model_time["value"] += 60
                     is_release = request.post_data_json.get("oveHea_activate") == 0
+                    inflight["count"] += 1
+                    inflight["maximum"] = max(inflight["maximum"], inflight["count"])
+                    if inflight_stop and not is_release and not inflight["blocked"]:
+                        inflight["blocked"] = True
+                        advance_entered.set()
+                        await release_blocked_advance.wait()
+                    model_time["value"] += 60
                     sample = {
                         "time": model_time["value"] + 1 if fault == "wrong_clock" or (is_release and release_fault == "wrong_clock") else model_time["value"],
                         "TZon_y": 293.15 if constant_temperature else 293.35,
@@ -128,6 +138,7 @@ class UIClientFaultTests(unittest.IsolatedAsyncioTestCase):
                     elif fault == "null_time":
                         sample["time"] = None
                     data = {"status": 200, "payload": sample}
+                    inflight["count"] -= 1
                 elif path == "/stop/fake-test-id" and request.method == "PUT":
                     stop_requests["count"] += 1
                     if (startup_stop_retry or release_stop_retry) and stop_requests["count"] == 1:
@@ -207,31 +218,32 @@ class UIClientFaultTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await page.locator("#setpoint").input_value(), "20.0" if preference_roundtrip else "68.00")
             self.assertEqual(await page.locator("#setpoint").get_attribute("min"), "10.0" if preference_roundtrip else "50.00")
             self.assertEqual(await page.locator("#setpoint").get_attribute("max"), "29.0" if preference_roundtrip else "84.20")
-            if visualization:
-                self.assertIn("G36", await page.locator("#controllerIdentity").inner_text())
-                self.assertFalse(await page.locator("#modelDetails").get_attribute("open"))
-                await page.locator("#modelDetails summary").click()
-                self.assertIn("Observation snapshot · model 0 s", await page.locator("#snapshotLabel").inner_text())
-                self.assertEqual(await page.locator("#vizRoom").text_content(), "68.00°F")
-                self.assertEqual(await page.locator("#vizHeatReq").text_content(), "0.250")
-                self.assertEqual(await page.locator("#vizCoolReq").text_content(), "0.050")
+            if minimal_view:
+                dots = page.locator("#stepDots .step-dot")
+                self.assertEqual(await dots.count(), 60)
+                self.assertEqual(await page.locator("#modelDetails").count(), 0)
+                if initial_time == 0:
+                    self.assertEqual(await page.locator("#stepDots .step-dot.active").count(), 0)
+                self.assertEqual(await page.locator("#stepDots .step-dot.pending").count(), 0)
+                if initial_time == 3600:
+                    self.assertTrue(await dots.nth(59).evaluate("node => node.classList.contains('active')"))
+                    self.assertEqual(await page.locator("#stepDots .step-dot.pending").count(), 0)
+                    await page.get_by_role("button", name="Step 1 minute").click()
+                    await page.get_by_text("Stepped 60 simulated seconds.", exact=True).wait_for(timeout=3000)
+                    self.assertIn("3660 s", await page.locator("#modeltime").inner_text())
+                    self.assertTrue(await dots.nth(0).evaluate("node => node.classList.contains('active')"))
+                    self.assertFalse(await dots.nth(59).evaluate("node => node.classList.contains('active')"))
+                await page.get_by_role("button", name="Stop").click()
+                await page.get_by_text("Stopped.", exact=True).wait_for(timeout=3000)
+                self.assertEqual(len(advances), 2 if initial_time == 3600 else 0)
+                await browser.close()
+                return {"calls": calls, "advances": advances}
             if preference_roundtrip:
                 await page.get_by_role("button", name="Stop").click()
                 await page.get_by_text("Stopped.", exact=True).wait_for(timeout=2000)
                 self.assertEqual(len(advances), 0)
                 await browser.close()
                 return {"calls": calls, "advances": advances}
-            if capture_preview:
-                evidence = ROOT / "evidence"
-                evidence.mkdir(exist_ok=True)
-                await page.screenshot(path=str(evidence / "desktop-preview-only.png"), full_page=True)
-                await page.locator("#modelDetails summary").click()
-                await page.screenshot(path=str(evidence / "diagram-dark-preview-only.png"), full_page=True)
-                await page.get_by_role("button", name="Switch to light theme").click()
-                await page.screenshot(path=str(evidence / "diagram-light-preview-only.png"), full_page=True)
-                await page.set_viewport_size({"width": 390, "height": 844})
-                await page.screenshot(path=str(evidence / "mobile-preview-only.png"), full_page=True)
-                await page.set_viewport_size({"width": 1280, "height": 800})
             if invalid_command:
                 await page.locator("#setpoint").fill("999")
                 await page.get_by_role("button", name="Step 1 minute").click()
@@ -254,6 +266,53 @@ class UIClientFaultTests(unittest.IsolatedAsyncioTestCase):
                 if await page.locator("#unitToggle").inner_text() == "°F":
                     await page.get_by_role("button", name="Switch temperature units to °C").click()
                 await page.locator("#setpoint").fill("24.0")
+            if auto_run or inflight_stop:
+                await page.get_by_role("button", name="Run").click()
+                if inflight_stop:
+                    await asyncio.wait_for(advance_entered.wait(), timeout=5)
+                    await page.get_by_role("button", name="Stop").click()
+                    self.assertIn("Stopping after the current step", await page.locator("#status").inner_text())
+                    self.assertEqual(stop_requests["count"], 0, "Stop must wait for the in-flight advance")
+                    release_blocked_advance.set()
+                    await page.get_by_text("Stopped.", exact=True).wait_for(timeout=5000)
+                    await page.wait_for_timeout(1200)
+                    normal_advances = [row for row in advances if row.get("oveHea_activate") == 1]
+                    release_advances = [row for row in advances if row.get("oveHea_activate") == 0]
+                    self.assertEqual(len(normal_advances), 1)
+                    self.assertEqual(len(release_advances), 1)
+                    self.assertEqual(inflight["maximum"], 1)
+                    paths = [path for method, path in calls if path in ("/advance/fake-test-id", "/stop/fake-test-id")]
+                    self.assertEqual(paths, ["/advance/fake-test-id", "/advance/fake-test-id", "/stop/fake-test-id"])
+                elif fault:
+                    await page.wait_for_function(
+                        "document.querySelector('#status').classList.contains('error')", timeout=5000
+                    )
+                    await page.wait_for_timeout(1200)
+                    self.assertEqual(len(advances), 1, "Auto-run must not replay a failed or uncertain advance")
+                    await page.get_by_role("button", name="Stop").click()
+                    await page.get_by_text("Stopped.", exact=True).wait_for(timeout=3000)
+                    self.assertEqual(len(advances), 1)
+                    self.assertEqual(stop_requests["count"], 1)
+                else:
+                    deadline = asyncio.get_running_loop().time() + 12
+                    while sum(row.get("oveHea_activate") == 1 for row in advances) < 3:
+                        if asyncio.get_running_loop().time() >= deadline:
+                            self.fail(f"Auto-run did not complete three advances: {advances}, status={await page.locator('#status').inner_text()!r}")
+                        await page.wait_for_timeout(50)
+                    self.assertTrue(await page.locator("#step").is_disabled())
+                    self.assertEqual(inflight["maximum"], 1)
+                    await page.get_by_role("button", name="Stop").click()
+                    await page.get_by_text("Stopped.", exact=True).wait_for(timeout=5000)
+                    await page.wait_for_timeout(1200)
+                    normal_advances = [row for row in advances if row.get("oveHea_activate") == 1]
+                    release_advances = [row for row in advances if row.get("oveHea_activate") == 0]
+                    self.assertEqual(len(normal_advances), 3)
+                    self.assertEqual(len(release_advances), 1)
+                    paths = [path for method, path in calls if path in ("/advance/fake-test-id", "/stop/fake-test-id")]
+                    self.assertEqual(paths, ["/advance/fake-test-id"] * 4 + ["/stop/fake-test-id"])
+                self.assertEqual(stop_requests["count"], 1)
+                await browser.close()
+                return {"calls": calls, "advances": advances}
             await page.get_by_role("button", name="Step 1 minute").click()
             if fault is None:
                 await page.get_by_text("Stepped 60 simulated seconds.", exact=True).wait_for(timeout=2000)
@@ -320,8 +379,20 @@ class UIClientFaultTests(unittest.IsolatedAsyncioTestCase):
     async def test_initialized_applied_setpoint_must_fit_discovered_bounds(self):
         await self.run_case(reference_out_of_bounds=True)
 
-    async def test_render_preview_only(self):
-        await self.run_case(capture_preview=True)
+    async def test_minimal_thermostat_view_has_sixty_dots_and_wraps_at_hour(self):
+        await self.run_case(minimal_view=True)
+
+    async def test_minimal_thermostat_view_wraps_hourly_dots_after_minute_60(self):
+        await self.run_case(minimal_view=True, initial_time=3600)
+
+    async def test_auto_run_completes_three_steps_then_stop_cleans_up_without_replay(self):
+        await self.run_case(auto_run=True)
+
+    async def test_auto_run_fault_does_not_replay_uncertain_advance(self):
+        await self.run_case(auto_run=True, fault="missing_zone")
+
+    async def test_stop_during_auto_run_waits_for_advance_then_releases_and_stops(self):
+        await self.run_case(inflight_stop=True)
 
     async def test_cancel_queued_start_stops_owned_session(self):
         await self.run_case(queue_start=True, cancel_start=True)
@@ -347,10 +418,6 @@ class UIClientFaultTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_theme_and_temperature_units_persist_without_model_advance(self):
         await self.run_case(preference_roundtrip=True)
-
-    async def test_collapsed_model_snapshot_uses_returned_values(self):
-        await self.run_case(visualization=True)
-
 
 if __name__ == "__main__":
     unittest.main()
