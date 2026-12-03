@@ -2,7 +2,7 @@
   "schema_version": 1,
   "case": "single_zone_spawn_g36",
   "source_hashes": {
-    ".gitignore": "51c64bbac0994d2ea36d834e085fabf03d53c630a610babaadb991f312cbf619",
+    ".gitignore": "b5b82eb584b4a284b4de84e7378c0c964a75ff40bfeb6993b9745dba7002bc9d",
     "case/config.json": "14399c653b686291753fa60f278e744eeef65a51c6d98222dc7766b5aa5d2d26",
     "case/days.json": "772a17e0fbbe312c2e4ec9ce4927e99a4a82b03e3cc999cfd4af4b05f312707d",
     "case/kpis.json": "01aedaff050f185598537f52f2d9052bdee6bcf30b93f88beb69d5b0f8356057",
@@ -23,7 +23,7 @@
     "SingleZoneLab.mo": "7433914ab8545616e24659c9c9c755c48af260120ba3ad4a604c5b7f8820724c",
     "verify_command_override.py": "8f45c15d29d13e92a8779dc30f3ac38e5e667c83f204a94b7e3b41c7aca067fa",
     "WrappedSingleZone.mo": "d4310d33120dd6ebbafff64d0a3869886cbb0007cfa574f72154a02926645190",
-    "write_manifest.py": "bda5257c1380ebafba1d80a91b7b3feb4e2c9a1f6010d69a2fc99ab688a02a21"
+    "write_manifest.py": "694d1519b9fe4bba8a7ff968eae6e899b88e3e170afdf62f0c60ea69c3d4c06e"
   },
-  "source_hashes_sha256": "9b7df8e62ffe60966f75f6b1b80b6c20ad024805107c7936b32946de4502c356"
+  "source_hashes_sha256": "7fa8054f74fde1c882f71a37e1992f68b0a0886eb883b61366c6e0011807fc1e"
 }
