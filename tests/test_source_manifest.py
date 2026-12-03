@@ -14,8 +14,8 @@ class SourceManifestTests(unittest.TestCase):
     def test_build_outputs_are_excluded_but_case_inputs_are_retained(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            sources = ["SingleZoneLab.mo", "models/envelope.idf", "case/config.json", "case/kpis.json", "case/days.json"]
-            generated = ["case/42.fmutmp/model_info.json", "case/wrapped_info.json", "case/index.html", "case/wrapped_FMU.libs", "case/wrapped.fmu", "Buildings.tar.gz", "source-manifest.json", "__pycache__/compiled.pyc"]
+            sources = ["SingleZoneLab.mo", "ThermostatHysteresisCheck.mo", "check_thermostat.mos", "models/envelope.idf", "case/config.json", "case/kpis.json", "case/days.json", "case-thermostat/config.json"]
+            generated = ["case/42.fmutmp/model_info.json", "case/wrapped_info.json", "case/index.html", "case/wrapped_FMU.libs", "case/wrapped.fmu", "case-thermostat/wrapped.fmu", "case-thermostat/42.fmutmp/model_info.json", "ThermostatHysteresisCheck", "ThermostatHysteresisCheck_info.json", "ThermostatHysteresisCheck_functions.c", "build/controller-check.csv", "Buildings.tar.gz", "source-manifest.json", "__pycache__/compiled.pyc"]
             for name in sources + generated:
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)

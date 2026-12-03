@@ -1,0 +1,12 @@
+**
+!models/
+!models/envelope-9.6.idf
+!models/weather.epw
+!models/weather.mos
+!licenses/
+!licenses/EnergyPlus-LICENSE.txt
+!worker/
+!worker/cleanup_compat.py
+!worker/test_cleanup_compat.py
+!worker/apply_worker_cleanup_patch.py
+!worker/test_job_cleanup_integration.py

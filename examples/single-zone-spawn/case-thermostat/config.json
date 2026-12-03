@@ -1,0 +1,7 @@
+{
+  "name": "single_zone_spawn_thermostat",
+  "area": 232.2576,
+  "start_time": 0,
+  "warmup_period": 0,
+  "step": 60
+}

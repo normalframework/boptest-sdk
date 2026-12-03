@@ -1,0 +1,10 @@
+services:
+  worker:
+    image: nf-boptest/worker:0.9.0-9b1610b-modern-runtime
+    platform: linux/amd64
+    build:
+      context: ./examples/single-zone-spawn
+      dockerfile: worker/Worker.Dockerfile
+      args:
+        UPSTREAM_WORKER_IMAGE: ${QUAL_UPSTREAM_WORKER_IMAGE:-nf-boptest/worker:0.9.0-9b1610b}
+        UPSTREAM_WORKER_IMAGE_ID: ${QUAL_UPSTREAM_WORKER_IMAGE_ID:-unverified}

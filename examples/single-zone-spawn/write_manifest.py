@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / "source-manifest.json"
-EXCLUDED_PARTS = {"__pycache__", "Resources", "wrapped"}
+EXCLUDED_PARTS = {"__pycache__", "Resources", "wrapped", "build"}
 EXCLUDED_SUFFIXES = {".download", ".fmu", ".mat", ".log", ".tmp", ".tar.gz"}
 EXCLUDED_NAMES = {"source-manifest.json"}
 
@@ -17,9 +17,9 @@ def excluded(path: Path, root: Path = ROOT) -> bool:
     return (
         # OpenModelica emits many files, including nested .fmutmp directories.
         # Only these three hand-authored case inputs are committed sources.
-        (relative.parts[0] == "case" and relative.as_posix() not in {
-            "case/config.json", "case/kpis.json", "case/days.json"
-        })
+        (relative.parts[0] in {"case", "case-thermostat"} and
+         (len(relative.parts) != 2 or relative.name not in {"config.json", "kpis.json", "days.json"}))
+        or (relative.parts[0].startswith("ThermostatHysteresisCheck") and relative.suffix != ".mo")
         or
         any(part in EXCLUDED_PARTS for part in relative.parts)
         or path.name in EXCLUDED_NAMES

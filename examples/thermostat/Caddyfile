@@ -1,0 +1,66 @@
+:8080 {
+	root * /srv
+	encode gzip
+	@version path /boptest/version
+	handle @version {
+		uri strip_prefix /boptest
+		reverse_proxy {$BOPTEST_UPSTREAM}
+	}
+	@select {
+		method POST
+		path /boptest/testcases/single_zone_spawn_g36/select-async /boptest/testcases/single_zone_spawn_thermostat/select-async
+	}
+	handle @select {
+		uri strip_prefix /boptest
+		reverse_proxy {$BOPTEST_UPSTREAM}
+	}
+	@metadata {
+		method GET
+		path_regexp metadata ^/boptest/(inputs|measurements)/[A-Za-z0-9-]+$
+	}
+	handle @metadata {
+		uri strip_prefix /boptest
+		reverse_proxy {$BOPTEST_UPSTREAM}
+	}
+	@initialize {
+		method PUT
+		path_regexp initialize ^/boptest/initialize/[A-Za-z0-9-]+$
+	}
+	@status {
+		method GET
+		path_regexp status ^/boptest/status/[A-Za-z0-9-]+$
+	}
+	handle @status {
+		uri strip_prefix /boptest
+		reverse_proxy {$BOPTEST_UPSTREAM}
+	}
+	handle @initialize {
+		uri strip_prefix /boptest
+		reverse_proxy {$BOPTEST_UPSTREAM}
+	}
+	@step {
+		method GET PUT
+		path_regexp step ^/boptest/step/[A-Za-z0-9-]+$
+	}
+	handle @step {
+		uri strip_prefix /boptest
+		reverse_proxy {$BOPTEST_UPSTREAM}
+	}
+	@advance {
+		method POST
+		path_regexp advance ^/boptest/advance/[A-Za-z0-9-]+$
+	}
+	handle @advance {
+		uri strip_prefix /boptest
+		reverse_proxy {$BOPTEST_UPSTREAM}
+	}
+	@stop {
+		method PUT
+		path_regexp stop ^/boptest/stop/[A-Za-z0-9-]+$
+	}
+	handle @stop {
+		uri strip_prefix /boptest
+		reverse_proxy {$BOPTEST_UPSTREAM}
+	}
+	file_server
+}

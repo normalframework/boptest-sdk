@@ -1,4 +1,5 @@
 model WrappedSingleZone
+  parameter Boolean useCDL = true "Use ASHRAE G36 control loops; false selects the simple thermostat baseline";
   input Real oveHea_u(unit="K", min=283.15, max=303.15)=293.15 "Heating setpoint";
   input Boolean oveHea_activate=false "Activate heating setpoint override";
   input Real oveCoo_u(unit="K", min=288.15, max=308.15)=299.15 "Cooling setpoint";
@@ -25,6 +26,7 @@ model WrappedSingleZone
   output Real TCooApplied_y(unit="K")=plant.oveCoo.y;
 
   SingleZoneLab plant(
+    useCDL=useCDL,
     oveHea(uExt(y=oveHea_u), activate(y=oveHea_activate)),
     oveCoo(uExt(y=oveCoo_u), activate(y=oveCoo_activate)),
     oveHeaCmd(uExt(y=oveHeaCmd_u), activate(y=oveHeaCmd_activate)),
