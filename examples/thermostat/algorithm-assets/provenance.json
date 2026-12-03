@@ -1,0 +1,15 @@
+{
+  "buildings_version": "9.1.1",
+  "archive_sha256": "8e8047886fc14bde958bc1874fac6c9a9685e41ce12f1572f3a7669439c3c8b5",
+  "source_member": "modelica-buildings-9.1.1/Buildings/Controls/OBC/ASHRAE/G36/ThermalZones/ControlLoops.mo",
+  "diagram_url": "https://simulationresearch.lbl.gov/modelica/releases/v9.1.1/help/Buildings.Controls.OBC.ASfe7e9201f8ac05e3LoopsD.png",
+  "diagram_sha256": "80d8c00588872975dcbeeb14749cbd0cd5e22c5a5d2f1b84963ef9f95b252777",
+  "diagram_kind": "Static upstream generated Modelica/CDL diagram, not live animation",
+  "source_sha256": {
+    "SingleZoneLab.mo": "134c44f9c22b2e53aa14049ad94b515271dffbf05f91c00daa2a51675ba23527",
+    "WrappedSingleZone.mo": "f0dc5daaa2c952dda2bbf96687b83a5946df840d7b25d477466d2bf9ced30b56",
+    "ThermostatHysteresis.mo": "9fdd23c98b41832dc3610c14c047354ee0fd1e8605febe13d6501ddd31258d8f",
+    "Buildings.Controls.OBC.ASHRAE.G36.ThermalZones.ControlLoops.mo": "bbd6f8c07c778c2368d93f67d7bb8813a290be859b7e7c0bd5f4a01c137cd96a"
+  },
+  "note": "Configured source identity; remote FMU identity is not established by this viewer."
+}

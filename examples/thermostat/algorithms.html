@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modelica algorithms · Single zone</title>
+<style>
+:root{color-scheme:dark;--bg:#0a1424;--panel:#101e34;--panel2:#152741;--line:#24395a;--text:#e2eaf4;--muted:#93a7c1;--teal:#2bb3a3;--red:#e5484d;--input:#0a1729;--b:'IBM Plex Sans','Segoe UI',system-ui,sans-serif;--m:'IBM Plex Mono',ui-monospace,'Cascadia Mono',Consolas,monospace}
+:root[data-theme="light"]{color-scheme:light;--bg:#eef3f7;--panel:#fff;--panel2:#e8eff5;--line:#c6d3df;--text:#18283a;--muted:#52677d;--teal:#087f73;--red:#a82431;--input:#f8fbfd}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px var(--b);min-height:100vh;padding:20px}.shell{width:min(100%,1000px);margin:auto}.header,.toolbar,.tabs{display:flex;align-items:center;justify-content:space-between;gap:10px}.header{margin-bottom:8px}.brand{font-size:19px;letter-spacing:.05em;margin:0}.brand span{color:var(--teal)}.toolbar{justify-content:flex-end}.toggle,.tab{border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--text);padding:8px 10px;cursor:pointer;font:12px var(--m)}a{color:var(--teal)}button:focus-visible,a:focus-visible{outline:2px solid #f2a93b;outline-offset:2px}.sub{color:var(--muted);font:11px var(--m);margin:0 0 18px}.tabs{justify-content:flex-start;border-bottom:1px solid var(--line);margin-bottom:14px;flex-wrap:wrap}.tab{border-bottom-left-radius:0;border-bottom-right-radius:0;margin-bottom:-1px}.tab[aria-selected="true"]{background:var(--panel);border-bottom-color:var(--panel);color:var(--teal)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px}.panel[hidden]{display:none}.panel h2{font-size:17px;margin:0 0 8px}.caption,.status{color:var(--muted);font-size:12px;line-height:1.5;overflow-wrap:anywhere}.diagram{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:var(--input);margin:12px 0}.diagram text{fill:var(--text);font:12px var(--m)}.diagram .box{fill:var(--panel2);stroke:var(--line)}.diagram .wire{fill:none;stroke:var(--teal);stroke-width:2}.legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin:14px 0}.legend div{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:10px}.legend b{display:block;color:var(--teal);font:12px var(--m);margin-bottom:4px}.legend span{font-size:12px;color:var(--muted)}.image-wrap{overflow:auto;background:var(--input);border:1px solid var(--line);border-radius:6px;padding:8px}.native-image{display:block;max-width:100%;max-height:76vh;width:auto;height:auto;margin:auto}.source-list{display:grid;gap:8px;margin-top:14px}.source-card{border:1px solid var(--line);border-radius:6px;overflow:hidden}.source-card summary{cursor:pointer;padding:10px;background:var(--panel2);font:12px var(--m);overflow-wrap:anywhere}.source-card pre{max-height:55vh;overflow:auto;padding:12px;margin:0;background:var(--input);color:var(--text);font:12px/1.45 var(--m);white-space:pre;tab-size:2}.notice{padding:9px 11px;border-left:3px solid var(--teal);background:var(--panel2);color:var(--muted);font-size:12px;line-height:1.5}.fault{color:var(--red)}@media(max-width:620px){body{padding:10px}.header{align-items:flex-start;flex-direction:column}.toolbar{width:100%;justify-content:flex-start}.panel{padding:11px}.tabs{gap:5px}.tab{font-size:10px;padding:8px 6px}.diagram text{font-size:10px}}
+</style>
+</head>
+<body>
+<main class="shell">
+ <header class="header"><h1 class="brand">SINGLE ZONE <span>MODEL ALGORITHMS</span></h1><div class="toolbar"><button id="themeToggle" class="toggle" type="button" aria-label="Switch color theme">☾ dark</button></div></header>
+ <p class="sub"><a href="/" target="_blank" rel="noopener">↗ Open thermostat</a> · source-derived views · no live controls · source temperature equations remain in K</p>
+ <nav class="tabs" role="tablist" aria-label="Model algorithm views">
+  <button class="tab" role="tab" id="tab-assembly" aria-controls="view-assembly" aria-selected="true">Modelica assembly</button>
+  <button class="tab" role="tab" id="tab-g36" aria-controls="view-g36" aria-selected="false">G36 CDL</button>
+  <button class="tab" role="tab" id="tab-plain" aria-controls="view-plain" aria-selected="false">Plain thermostat</button>
+ </nav>
+ <section id="view-assembly" class="panel" role="tabpanel" aria-labelledby="tab-assembly">
+  <h2>SingleZoneLab signal assembly</h2>
+  <p class="caption">Source-derived wiring from <code>SingleZoneLab.mo</code>. This is a compact explanatory redraw, not a native Modelica export. Runtime selection is a fixed testcase build configuration; no live session is attached to this page.</p>
+  <svg class="diagram" viewBox="0 0 900 470" role="img" aria-label="Source-derived SingleZoneLab control and plant wiring">
+   <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0 0L7 3L0 6" fill="none" stroke="var(--teal)"/></marker></defs>
+   <path class="wire" marker-end="url(#arrow)" d="M450 76V118M450 196V231M450 292V326M260 364H8V157H20M226 157H244V47H312M674 157H660V47H588M260 157H238V364H226M640 263H658V364H674"/>
+   <rect class="box" x="312" y="18" width="276" height="58" rx="6"/><text x="450" y="41" text-anchor="middle">Selected internal controller</text><text x="450" y="61" text-anchor="middle">G36 if true · hysteresis if false</text>
+   <rect class="box" x="260" y="118" width="380" height="78" rx="6"/><text x="450" y="143" text-anchor="middle">Internal normalized requests</text><text x="450" y="166" text-anchor="middle">yHeaInternal · yCooInternal (unit 1)</text>
+   <rect class="box" x="260" y="231" width="380" height="61" rx="6"/><text x="450" y="255" text-anchor="middle">Overwrite ownership layer</text><text x="450" y="277" text-anchor="middle">either external command activation owns both channels</text>
+   <rect class="box" x="260" y="326" width="380" height="76" rx="6"/><text x="450" y="350" text-anchor="middle">Ideal HVAC load → EnergyPlus zone</text><text x="450" y="373" text-anchor="middle">QHea = 15000·uHea · QCoo = 20000·uCoo</text><text x="450" y="391" text-anchor="middle">TZon feedback + applied setpoints feed controller</text>
+   <rect class="box" x="20" y="117" width="206" height="80" rx="6"/><text x="123" y="143" text-anchor="middle">Zone feedback</text><text x="123" y="166" text-anchor="middle">TAir / TZon_y [K]</text>
+   <rect class="box" x="674" y="117" width="206" height="80" rx="6"/><text x="777" y="143" text-anchor="middle">Applied setpoints</text><text x="777" y="166" text-anchor="middle">THeaApplied / TCooApplied [K]</text>
+   <rect class="box" x="20" y="326" width="206" height="76" rx="6"/><text x="123" y="350" text-anchor="middle">Internal request readbacks</text><text x="123" y="373" text-anchor="middle">yHea_y / yCoo_y</text>
+   <rect class="box" x="674" y="326" width="206" height="76" rx="6"/><text x="777" y="350" text-anchor="middle">Applied request readbacks</text><text x="777" y="373" text-anchor="middle">yHeaApplied_y / yCooApplied_y</text>
+   <text x="450" y="447" text-anchor="middle">Setpoint activation acts at the reference inputs; normalized command activation is a separate override path.</text>
+  </svg>
+  <div class="legend"><div><b>Reference inputs</b><span>Heating/cooling setpoints are K values. UI activation and normalized command overrides are separate ports.</span><span id="sourceSetpoints" class="caption">Source defaults: loading…</span></div><div><b>Controller outputs</b><span>Internal heating/cooling demands are dimensionless requests in [0, 1].</span></div><div><b>Plant outputs</b><span>Applied requests drive idealized heating/cooling loads. This is not a calibrated RTU or heat pump.</span></div></div>
+  <div id="assemblySources" class="source-list" aria-live="polite"></div>
+ </section>
+ <section id="view-g36" class="panel" role="tabpanel" aria-labelledby="tab-g36" hidden>
+  <h2>ASHRAE G36 CDL source diagram</h2><p id="g36Provenance" class="caption">Loading diagram provenance…</p>
+  <div class="image-wrap"><a id="nativeImageLink" href="/algorithm-assets/g36-control-loops.png" target="_blank" rel="noopener" aria-label="Open the original full-size G36 block diagram in a new tab"><img id="nativeImage" class="native-image" src="/algorithm-assets/g36-control-loops.png" alt="Native Modelica Buildings G36 ThermalZones.ControlLoops block diagram"></a></div>
+  <div class="legend"><div><b>Source parameter defaults</b><span>kCooCon = kHeaCon = 0.1; TiCooCon = TiHeaCon = 900 s. These are source defaults, not remote simulation telemetry.</span></div><div><b>Signal legend</b><span>TZon, THeaSet, TCooSet are K inputs; yHea and yCoo are normalized [0, 1] outputs.</span></div></div>
+  <p class="caption">The image is a native block diagram from the pinned Buildings library. It describes that library block; the separate assembly view explains how this example wires its outputs.</p>
+  <div id="g36Sources" class="source-list" aria-live="polite"></div>
+ </section>
+ <section id="view-plain" class="panel" role="tabpanel" aria-labelledby="tab-plain" hidden>
+  <h2>Plain hysteresis thermostat</h2><p class="caption">This view shows the actual <code>ThermostatHysteresis.mo</code> equations used when the plain testcase is built. It does not present equations as a native block-diagram trace.</p>
+  <div class="legend"><div><b>Inputs</b><span>TZone, THeaSet and TCooSet; all temperatures are K.</span></div><div><b>Outputs</b><span>yHea and yCoo are dimensionless requests. Overlapping heat/cool calls fail off.</span></div><div><b>Hysteresis</b><span id="deadbandDisplay">Default total deadband is 1 K.</span></div></div>
+  <div id="plainSources" class="source-list" aria-live="polite"></div>
+ </section>
+ <p id="loadStatus" class="status" role="status">Loading source assets…</p>
+</main>
+<script src="/algorithms.js" defer></script>
+</body></html>
