@@ -36,3 +36,7 @@ Applies to simulator HTML/CSS/JavaScript examples in this directory. Keep model/
 ## Acceptance evidence
 
 Demonstrate real initialization, minute stepping, a bounded override, physical response, release and stop. Test a disconnected backend, missing observations, rejected commands and an ambiguous timeout. A constant-temperature fake with successful echoes must not pass a physical-response check. Capture the rendered desktop/mobile UI and correlate visible values with the actual API result. Record PASS/FAIL/NOT RUN honestly; attractive graphics alone prove nothing about the model.
+
+## Current UI simplification
+
+Remove the thermostat wiring snapshot and assembly redraw. Keep the plain thermostat, theme/unit switches and manual Step plus continuous Run/Stop. Run serializes validated 60-second advances with a one-second wall-time gap; halt on errors without blind retry. Stop cancels scheduling immediately and waits for any in-flight step before release/cleanup. Sixty dots repeat per simulation hour: highlight confirmed minute samples and distinguish pending requests. They are not a finite horizon or controller trace. Algorithm tabs show Modelica code, the native static CDL diagram/source and plain thermostat source once. Put provenance/hashes/license links in collapsed About, not ordinary product flows. This supersedes earlier wiring-disclosure/assembly directions above.

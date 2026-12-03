@@ -3,7 +3,7 @@
 const $ = (id) => document.getElementById(id);
 const storage = {
   get(key) { try { return localStorage.getItem(key); } catch { return null; } },
-  set(key, value) { try { localStorage.setItem(key, value); } catch { /* Page remains usable without storage. */ } },
+  set(key, value) { try { localStorage.setItem(key, value); } catch { /* Keep the viewer usable without storage. */ } },
 };
 
 function setTheme(theme, persist = true) {
@@ -13,78 +13,79 @@ function setTheme(theme, persist = true) {
   if (persist) storage.set('openfdd-ui-theme', theme);
 }
 
-function sourceCard(container, name, source) {
-  const details = document.createElement('details');
-  details.className = 'source-card';
-  const summary = document.createElement('summary');
-  summary.textContent = name;
-  const pre = document.createElement('pre');
-  pre.textContent = source;
-  details.append(summary, pre);
-  container.append(details);
+function addSource(container, filename, text) {
+  const disclosure = document.createElement('details');
+  disclosure.className = 'source-card';
+  const title = document.createElement('summary');
+  title.textContent = filename;
+  const code = document.createElement('pre');
+  code.textContent = text;
+  disclosure.append(title, code);
+  container.append(disclosure);
 }
 
-function tabBehavior() {
+function setupTabs() {
   const tabs = [...document.querySelectorAll('[role="tab"]')];
   for (const tab of tabs) {
     tab.addEventListener('click', () => {
-      for (const other of tabs) {
-        const selected = other === tab;
-        other.setAttribute('aria-selected', String(selected));
-        document.getElementById(other.getAttribute('aria-controls')).hidden = !selected;
+      for (const candidate of tabs) {
+        const active = candidate === tab;
+        candidate.setAttribute('aria-selected', String(active));
+        $(candidate.getAttribute('aria-controls')).hidden = !active;
       }
     });
   }
 }
 
-async function loadAssets() {
+async function loadSources() {
   const status = $('loadStatus');
   try {
     const [sourceResponse, provenanceResponse] = await Promise.all([
       fetch('/algorithm-assets/sources.json', { cache: 'no-store' }),
       fetch('/algorithm-assets/provenance.json', { cache: 'no-store' }),
     ]);
-    if (!sourceResponse.ok || !provenanceResponse.ok) throw new Error('Source manifest or provenance file could not be loaded.');
+    if (!sourceResponse.ok || !provenanceResponse.ok) throw new Error('Source assets could not be loaded.');
     const sources = await sourceResponse.json();
     const provenance = await provenanceResponse.json();
-    if (!sources || typeof sources !== 'object' || !provenance || typeof provenance !== 'object') {
-      throw new Error('Algorithm assets have an invalid manifest format.');
+    if (!sources || !provenance || typeof sources !== 'object' || typeof provenance !== 'object') {
+      throw new Error('Source asset manifest is invalid.');
     }
 
-    const assembly = $('assemblySources');
+    const modelica = $('modelicaSources');
     for (const name of ['SingleZoneLab.mo', 'WrappedSingleZone.mo']) {
-      if (typeof sources[name] === 'string') sourceCard(assembly, name, sources[name]);
-    }
-    const plain = $('plainSources');
-    for (const name of ['ThermostatHysteresis.mo', 'SingleZoneLab.mo']) {
-      if (typeof sources[name] === 'string') sourceCard(plain, name, sources[name]);
+      if (typeof sources[name] === 'string') addSource(modelica, name, sources[name]);
     }
     const g36 = $('g36Sources');
-    const key = 'Buildings.Controls.OBC.ASHRAE.G36.ThermalZones.ControlLoops.mo';
-    if (typeof sources[key] === 'string') sourceCard(g36, key, sources[key]);
-    if (!assembly.children.length || !plain.children.length || !g36.children.length) {
-      throw new Error('One or more Modelica source files are missing from the package.');
+    const g36Name = 'Buildings.Controls.OBC.ASHRAE.G36.ThermalZones.ControlLoops.mo';
+    if (typeof sources[g36Name] === 'string') addSource(g36, g36Name, sources[g36Name]);
+    const plain = $('plainSources');
+    if (typeof sources['ThermostatHysteresis.mo'] === 'string') {
+      addSource(plain, 'ThermostatHysteresis.mo', sources['ThermostatHysteresis.mo']);
+    }
+    if (!modelica.children.length || !g36.children.length || !plain.children.length) {
+      throw new Error('A required Modelica source file is missing.');
     }
 
-    const version = String(provenance.buildings_version || 'unknown');
-    const sourceMember = String(provenance.source_member || 'upstream source member not recorded');
-    const diagramHash = String(provenance.diagram_sha256 || 'not recorded');
-    const paragraph = document.createElement('span');
-    paragraph.textContent = `Modelica Buildings ${version} · source archive member ${sourceMember} · diagram SHA-256 ${diagramHash}. `;
     const license = document.createElement('a');
     license.href = '/algorithm-assets/Buildings-legal.html';
     license.textContent = 'Buildings Library license';
     license.target = '_blank';
     license.rel = 'noopener';
-    const official = document.createElement('a');
-    official.href = String(provenance.diagram_url || 'https://simulationresearch.lbl.gov/modelica/');
-    official.textContent = 'upstream diagram source';
-    official.target = '_blank';
-    official.rel = 'noopener';
-    $('g36Provenance').replaceChildren(paragraph, license, document.createTextNode(' · '), official);
-    status.textContent = `Source files loaded. Viewer profile: ${provenance.note || 'configured sources only; remote FMU identity is not established.'}`;
+    const upstream = document.createElement('a');
+    upstream.href = String(provenance.diagram_url || 'https://simulationresearch.lbl.gov/modelica/');
+    upstream.textContent = 'upstream G36 diagram';
+    upstream.target = '_blank';
+    upstream.rel = 'noopener';
+    const about = $('aboutBody');
+    const identity = document.createElement('p');
+    identity.textContent = `Modelica Buildings ${provenance.buildings_version || 'unknown'} · ${provenance.diagram_kind || 'static source diagram'}.`;
+    const sourceInfo = document.createElement('p');
+    sourceInfo.textContent = `Source member: ${provenance.source_member || 'not recorded'} · archive SHA-256: ${provenance.archive_sha256 || 'not recorded'} · diagram SHA-256: ${provenance.diagram_sha256 || 'not recorded'}.`;
+    const hashes = document.createElement('p');
+    hashes.textContent = `Source SHA-256: ${Object.entries(provenance.source_sha256 || {}).map(([name, hash]) => `${name} ${hash}`).join(' · ') || 'not recorded'}. ${provenance.note || ''}`;
+    about.replaceChildren(identity, sourceInfo, hashes, license, document.createTextNode(' · '), upstream);
   } catch (error) {
-    status.textContent = `Algorithm source loading failed: ${error.message}`;
+    status.textContent = `Could not load algorithm sources: ${error.message}`;
     status.classList.add('fault');
   }
 }
@@ -92,10 +93,12 @@ async function loadAssets() {
 const savedTheme = storage.get('openfdd-ui-theme');
 const systemTheme = window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 setTheme(savedTheme === 'dark' || savedTheme === 'light' ? savedTheme : systemTheme, false);
-$('themeToggle').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+$('themeToggle').addEventListener('click', () => {
+  setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+});
 $('nativeImage').addEventListener('error', () => {
-  $('loadStatus').textContent = 'Native G36 diagram asset could not be loaded.';
+  $('loadStatus').textContent = 'Could not load the G36 block diagram image.';
   $('loadStatus').classList.add('fault');
 });
-tabBehavior();
-loadAssets();
+setupTabs();
+loadSources();
