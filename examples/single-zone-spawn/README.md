@@ -1,5 +1,7 @@
 # Single-zone Spawn case
 
+For a first run with Claude Code, use the [standalone trial prompt](CLAUDE_TRIAL.md) to build the model, open the thermostat, and collect a test report.
+
 This is a source package for two coupled one-zone BOPTEST case variants. It is an SDK model/build example, not a second server or a replacement for the SDK session API.
 
 The physical model uses the official EnergyPlus 9.6 one-zone envelope, Chicago TMY3 weather, Buildings 9.1.1 `ThermalZones.EnergyPlus_9_6_0`, Spawn 0.4.3, MSL 4.0.0 and OpenModelica 1.27.1. The BOPTEST worker image is upstream v0.9.0 at commit `9b1610bf7a108826bb3d22c72bffd2d71d7bb0a9`. Exact archive digests, base-image references and source hashes are recorded in `provenance.json` and `source-manifest.json`.
